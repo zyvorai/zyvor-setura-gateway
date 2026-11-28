@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // connectOnly turns ejection off, so a dead endpoint stays in the rotation and
@@ -140,5 +141,52 @@ func TestConnectRetrySettings(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "connectRetries") {
 		t.Errorf("connectRetries 9: %v", err)
+	}
+}
+
+// A backend may end a call while the client is still sending. The transport then
+// closes the request body to stop its writer, and the guard must pass that on, or
+// the client never gets the status.
+func TestConnectRetryBackendEndsStreamEarly(t *testing.T) {
+	refuse := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.ReadFull(r.Body, make([]byte, 5)) // the first frame header, then no more
+		w.Header().Set("Content-Type", "application/grpc")
+		w.WriteHeader(200)
+		w.(http.Flusher).Flush()
+		w.Header().Set(http.TrailerPrefix+"Grpc-Status", "9")
+	}))
+	var p http.Protocols
+	p.SetHTTP1(true)
+	p.SetUnencryptedHTTP2(true)
+	refuse.Config.Protocols = &p
+	refuse.Start()
+	defer refuse.Close()
+	addr := strings.TrimPrefix(refuse.URL, "http://")
+	// Two live endpoints: the guard is only used when there is somewhere to go.
+	be := map[string]any{"b": []any{addr, "localhost" + addr[strings.LastIndex(addr, ":"):]}}
+	raw := grpcSnap(grpcGateway(), map[string]m{grpcKeyT + "r": grpcRoute("web.test", grule(nil, gref("b", 1)))}, be, nil)
+	s := startServer(t, raw, func(o *Options) { connectOnly(1)(o); o.PortMap = map[int]int{8080: 0} })
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	go pw.Write(grpcFrame("first")) // and the stream stays open
+	done := make(chan string, 1)
+	go func() {
+		resp, err := grpcRequest(h2cClient(s.Addr(8080)), "http", "web.test", "/pkg.Svc/Do", pr)
+		if err != nil {
+			done <- err.Error()
+			return
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		done <- resp.Trailer.Get("Grpc-Status") + resp.Header.Get("Grpc-Status")
+	}()
+	select {
+	case got := <-done:
+		if got != "9" {
+			t.Errorf("grpc-status %q, want 9", got)
+		}
+	case <-time.After(3 * time.Second):
+		pw.CloseWithError(io.ErrUnexpectedEOF)
+		t.Error("the status never reached a client that was still sending: " + <-done)
 	}
 }

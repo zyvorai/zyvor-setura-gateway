@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -191,15 +190,52 @@ func isConnectError(err error) bool {
 const maxConnectRetries = 5
 
 // unsentBody keeps a request body usable after an attempt that never connected.
-// The transport closes the body of a failed attempt, so Close is held back (the
-// server closes the original), and read records whether any of it was consumed.
+// The transport closes the body of a failed attempt, so a Close that comes
+// before any Read is held back (the server closes the original). Once reading
+// has begun Close is passed on at once: it is how the transport stops its body
+// writer when the upstream ends the exchange early.
 type unsentBody struct {
-	io.ReadCloser
-	read atomic.Bool
+	rc io.ReadCloser
+
+	mu           sync.Mutex
+	read, closed bool
 }
 
-func (b *unsentBody) Read(p []byte) (int, error) { b.read.Store(true); return b.ReadCloser.Read(p) }
-func (b *unsentBody) Close() error               { return nil }
+func (b *unsentBody) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	if b.closed { // closed before the first Read of this attempt
+		b.mu.Unlock()
+		return 0, http.ErrBodyReadAfterClose
+	}
+	b.read = true
+	b.mu.Unlock()
+	return b.rc.Read(p)
+}
+
+func (b *unsentBody) Close() error {
+	b.mu.Lock()
+	read := b.read
+	b.closed = !read
+	b.mu.Unlock()
+	if read {
+		return b.rc.Close()
+	}
+	return nil
+}
+
+// consumed reports whether anything may have been taken from the body.
+func (b *unsentBody) consumed() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.read
+}
+
+// reopen readies an unread body for the next attempt.
+func (b *unsentBody) reopen() {
+	b.mu.Lock()
+	b.closed = false
+	b.mu.Unlock()
+}
 
 // connectRetry moves a request to another endpoint of the same backend when no
 // connection could be made. Nothing was sent then, so any method is safe, and
@@ -217,7 +253,7 @@ func (rs *resilience) newConnectRetry(b *Backend, req *http.Request, enabled boo
 		c.left = max(rs.opt().ConnectRetries, 0)
 	}
 	if c.left > 0 && req.Body != nil && req.Body != http.NoBody {
-		c.body = &unsentBody{ReadCloser: req.Body}
+		c.body = &unsentBody{rc: req.Body}
 	}
 	return c
 }
@@ -225,6 +261,7 @@ func (rs *resilience) newConnectRetry(b *Backend, req *http.Request, enabled boo
 // apply puts the guarded body on an attempt.
 func (c *connectRetry) apply(out *http.Request) {
 	if c.body != nil {
+		c.body.reopen()
 		out.Body = c.body
 	}
 }
@@ -232,7 +269,7 @@ func (c *connectRetry) apply(out *http.Request) {
 // next returns the endpoint to try after err, or nil when err is not a connect
 // error, nothing else is left to try or the budget of this request is spent.
 func (c *connectRetry) next(rs *resilience, b *Backend, err error, tried map[*Endpoint]bool, lq *lbReq) *Endpoint {
-	if c.left <= 0 || !isConnectError(err) || (c.body != nil && c.body.read.Load()) {
+	if c.left <= 0 || !isConnectError(err) || (c.body != nil && c.body.consumed()) {
 		return nil
 	}
 	ep := b.chooseFor(rs.now(), tried, lq)
