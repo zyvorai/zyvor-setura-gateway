@@ -23,7 +23,8 @@ SETURA=$(cd "$(dirname "$SETURA")" && pwd)/$(basename "$SETURA")
 CHECKS="weighted_split consistent_hash least_request direct_response route_ratelimit limits path_normalise
 compression cors redirect_rewrite jwt apikey_basic authorization ip_deny header_vars accesslog chaos contract
 metering ai_gateway redis_ratelimit h2c_upstream hot_reload why_replay_prcheck metrics admin_token install_manifest doctor
-jwt_algorithms traffic_shaping typo_safety chaos_plan ai_privacy split_protocols probe_inputs"
+jwt_algorithms traffic_shaping typo_safety chaos_plan ai_privacy split_protocols probe_inputs
+no_endpoints"
 
 ONLY=(); VERBOSE=0; KEEP=0
 while [ $# -gt 0 ]; do
@@ -1283,6 +1284,22 @@ EOF
   o=$("$SETURA" certs www.shop.test:1 --domain-expiry --rdap-url "http://127.0.0.1:$GWP" --timeout 2 2>&1); rc=$?
   eq "certs --domain-expiry exits 1 for a lapsed domain" "$rc" 1
   has "the registered domain is found" "$o" "shop.test"; has "it is marked expiring" "$o" "EXPIRING"
+}
+
+# ============================================================================ 36
+check_no_endpoints() {
+  local pa; pa=$(echo_up a)
+  mksnap "$W/s.json" "[{$(pfx /idle),\"backendRefs\":[$(ref idle)]},{$(pfx /missing),\"backendRefs\":[$(ref nosuch)]},{$(pfx /split),\"backendRefs\":[$(ref a 1),$(ref idle 1)]}]" \
+    "{\"a:80\":{\"endpoints\":[\"127.0.0.1:$pa\"]},\"idle:80\":{\"endpoints\":[]}}"
+  local o rc; o=$("$SETURA" lint --snapshot "$W/s.json" 2>&1); rc=$?
+  has "an empty endpoints list in a file is a lint error" "$o" SET052
+  eq "lint exit status" "$rc" 1
+  NOLINT=1 gw "$W/s.json" --force || return
+  eq "a backend without ready endpoints answers 503" "$(code "$(G /idle)")" 503
+  eq "an unknown backend answers 500" "$(code "$(G /missing)")" 500
+  local i s=0 u=0 o; for i in $(seq 1 100); do o=$(code "$(G /split)"); [ "$o" = 200 ] && s=$((s+1)); [ "$o" = 503 ] && u=$((u+1)); done
+  between "the empty backend keeps its half of a split (200s)" "$s" 25 75
+  eq "the rest of the split is 503" "$((s+u))" 100
 }
 
 # ============================================================================ runner
