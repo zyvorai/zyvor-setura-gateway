@@ -98,6 +98,10 @@ and expect every session to be placed afresh. While a route uses session persist
 and a cluster gateway has no shared key, the route's `Accepted` condition and
 `setura why` carry a warning. A key under 32 bytes is logged as a warning.
 
+In a cluster the rule field `sessionPersistence` exists only in the experimental
+channel of the Gateway API CRDs (`gateway install --crds --gateway-api-channel
+experimental`); the standard channel's schema rejects it.
+
 ## What can still fail
 
 Graceful shutdown helps only a process that is asked to stop.

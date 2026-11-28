@@ -54,3 +54,28 @@ gateway's Redis deadline because its bash fake can miss 250 ms on a busy machine
 
 The script exits 1 when any check fails. Each fixed behaviour has a Go regression test as well;
 the e2e run proves the same thing through the real binaries.
+
+## Unreleased: no ready endpoints, graceful shutdown, connect retries, session keys
+
+* `make vet`, `make test` (race detector), `go test -race -count=3 ./internal/gateway` and
+  `make e2e` (39 checks; one assertion about gRPC-web is skipped by the script) passed on
+  macOS arm64. `TestContractBlock` failed once in a race run on a heavily loaded machine:
+  it assumes the order of two access log lines. It passed 20 times alone and in the later
+  full runs.
+* `TestRolloutIsLossless` against the previous gateway, with only its two shutdown options
+  removed, lost 137, 136 and 137 of about 3,100 requests; with them it lost none in ten
+  race-detector runs.
+* A single-node K3s v1.36.6 VM (Gateway API v1.7.0 standard CRDs, arm64):
+  `scripts/controller-smoke.sh` passed; a Service with no pods or only unready pods
+  answered 503 with `ResolvedRefs=True`, a missing Service or port 500; the Helm chart's
+  manifests passed a server-side dry run; the restart measurements of
+  [restarts](restarts.md). The build with all of these changes lost no request in a rollout
+  restart with one and with two replicas and in a pod deletion with one (about 31,000 to
+  34,000 requests each), and answered 3 of 31,026 with 502 while the backend was rolled.
+  The shared session key was checked across two replicas after adding the experimental
+  `sessionPersistence` field to that cluster's HTTPRoute CRD.
+
+Not covered: more than one node, an external load balancer, `externalTrafficPolicy: Local`,
+`--host-network`, WebSocket, gRPC, TCP or TLS traffic during a restart on a cluster, a
+`helm install` (only the rendered manifests were checked), and the upstream conformance
+suite.
