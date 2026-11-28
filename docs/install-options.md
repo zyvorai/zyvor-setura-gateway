@@ -32,8 +32,9 @@ of a cluster is 30000-32767; Setura only checks 1-65535 because the range is con
 
 | Flag | Effect |
 | --- | --- |
-| `--replicas N` | Controller replicas (default 1). With `--leader-elect` (always set) one replica writes status and all serve traffic. |
-| `--host-network` | `hostNetwork: true` with `dnsPolicy: ClusterFirstWithHostNet`, and a rolling update with `maxSurge: 0` so a new pod never competes for the node ports. The controller binds node ports 8080, 8443 and the listener ports (it runs as non-root, so it cannot bind 80 and 443; put a redirect or load balancer in front). Only one controller pod fits per node. |
+| `--replicas N` | Controller replicas (default 1). With `--leader-elect` (always set) one replica writes status and all serve traffic. 2 or more also print a `PodDisruptionBudget` (`maxUnavailable: 1`) and spread the pods over nodes. See [restarts](restarts.md) for what each replica keeps to itself. |
+| `--shutdown-delay D`, `--shutdown-timeout D` | The controller flags of the same names (default 10s and 30s). `terminationGracePeriodSeconds` is their sum plus 10 seconds, and the readiness probe's `failureThreshold` follows the delay. See [restarts](restarts.md). |
+| `--host-network` | `hostNetwork: true` with `dnsPolicy: ClusterFirstWithHostNet`, and a rolling update with `maxSurge: 0` so a new pod never competes for the node ports (a node therefore has no gateway while its pod is replaced). The controller binds node ports 8080, 8443 and the listener ports (it runs as non-root, so it cannot bind 80 and 443; put a redirect or load balancer in front). Only one controller pod fits per node. |
 | `--arg FLAG` | Appends one flag to the controller container args, for example `--arg --rate-limit=100 --arg --rate-key=ip`. Repeatable; every value must start with `-`. Flags that need a value use `=`. Values that YAML could misread are quoted. See `setura gateway -h` for the flags `gateway run` accepts. |
 | `--resources` | `requests.cpu`, `requests.memory`, `limits.cpu`, `limits.memory`, any subset, comma separated, for example `requests.cpu=100m,limits.memory=256Mi`. Values must be Kubernetes quantities. Nothing is printed without this flag. |
 | `--node-selector KEY=VALUE[,KEY=VALUE]` | `nodeSelector` of the pod. Repeatable. |

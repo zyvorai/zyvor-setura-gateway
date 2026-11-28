@@ -52,6 +52,11 @@ type Options struct {
 	// AdminOpenReady leaves /ready open without it, for kubelet probes.
 	AdminToken     string
 	AdminOpenReady bool
+	// ShutdownDelay is how long a stopping gateway keeps accepting connections
+	// while it reports not ready; ShutdownTimeout how long open requests then get
+	// to finish (0 means DefaultShutdownTimeout). See drain.go.
+	ShutdownDelay   time.Duration
+	ShutdownTimeout time.Duration
 	// OCSPStaple fetches OCSP responses for listener certificates and staples them.
 	OCSPStaple bool
 	// AuthClock replaces the clock of token validation (tests).
@@ -159,6 +164,7 @@ type Server struct {
 	btlsTr         sync.Map // BackendTLSPolicy transports by fingerprint
 	l4             l4Stats  // TCP and UDP counters
 	ready          atomic.Bool
+	draining       atomic.Bool // shutdown has begun (drain.go)
 
 	adminLn  net.Listener
 	adminSrv *http.Server
@@ -268,8 +274,8 @@ func (s *Server) AdminAddr() string {
 	return s.adminLn.Addr().String()
 }
 
-// Ready reports whether a table has been applied.
-func (s *Server) Ready() bool { return s.ready.Load() }
+// Ready reports whether a table has been applied and shutdown has not begun.
+func (s *Server) Ready() bool { return s.ready.Load() && !s.draining.Load() }
 
 // Table returns the current routing table.
 func (s *Server) Table() *Table { return s.table.Load() }
@@ -311,6 +317,7 @@ func (s *Server) startPort(spec int, pg *PortGroup) error {
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			s.inflight.Add(1)
 			defer s.inflight.Add(-1)
+			s.announceDrain(w, r)
 			if s.edgeRequest(w, r, pg.TLS) {
 				return
 			}
@@ -540,7 +547,9 @@ func (s *Server) lintGate(ld *Loaded) error {
 func (s *Server) Reload(ctx context.Context, src Source) (bool, error) {
 	ld, err := src.Load(ctx)
 	if err != nil {
-		s.recordFailure(err)
+		if ctx.Err() == nil { // a load cut off by shutdown is not a broken configuration
+			s.recordFailure(err)
+		}
 		return false, err
 	}
 	s.mu.Lock()
@@ -569,7 +578,8 @@ func (s *Server) Reload(ctx context.Context, src Source) (bool, error) {
 }
 
 // Run serves until ctx ends: it applies the first configuration (failing if
-// it is invalid), starts the admin endpoint and polls src every interval.
+// it is invalid), starts the admin endpoint and polls src every interval. When
+// ctx ends it shuts down gracefully (drain.go) before it returns.
 func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) error {
 	defer s.Close()
 	if interval <= 0 {
@@ -591,7 +601,11 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 	if err := s.Apply(ld); err != nil {
 		return err
 	}
-	go s.dnsLoop(ctx)
+	// Background work outlives ctx: configuration keeps following the cluster
+	// while the gateway drains.
+	bgCtx, bgCancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer bgCancel()
+	go s.dnsLoop(bgCtx)
 	for _, l := range s.Listening() {
 		s.diag("serving %s", l)
 	}
@@ -607,7 +621,7 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 		s.diag("admin http://%s (/ready /config /stats /status /shadow /contract%s)", a, note)
 	}
 	write := func() {
-		if sw, ok := src.(StatusWriter); ok {
+		if sw, ok := src.(StatusWriter); ok && !s.draining.Load() {
 			if err := sw.WriteStatus(ctx, s.Status()); err != nil && ctx.Err() == nil {
 				s.diag("status write: %v", err)
 			}
@@ -616,7 +630,7 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 	write()
 	wake := make(chan struct{}, 1)
 	if bg, ok := src.(Background); ok {
-		if resync := bg.Start(ctx, func() {
+		if resync := bg.Start(bgCtx, func() {
 			select {
 			case wake <- struct{}{}:
 			default:
@@ -624,9 +638,9 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 		}); resync > 0 {
 			interval = resync // events drive reloads; the ticker is only a safety net
 		}
-		defer bg.Wait() // runs before s.Close; releases a held lease
+		defer func() { bgCancel(); bg.Wait() }() // runs before s.Close; releases a held lease
 	}
-	tick := func() {
+	reload := func(ctx context.Context) {
 		switch changed, err := s.Reload(ctx, src); {
 		case err != nil:
 			if ctx.Err() == nil {
@@ -635,13 +649,14 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 		case changed:
 			s.diag("configuration applied (generation %d)", s.Status().Generation)
 		}
-		write()
 	}
+	tick := func() { reload(ctx); write() }
 	tk := time.NewTicker(interval)
 	defer tk.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			s.drain(src, tk.C, wake, reload)
 			return nil
 		case <-tk.C:
 			tick()
@@ -649,6 +664,7 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 			select { // coalesce a burst of events into one reload
 			case <-time.After(50 * time.Millisecond):
 			case <-ctx.Done():
+				s.drain(src, tk.C, wake, reload)
 				return nil
 			}
 			select {
@@ -660,15 +676,13 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 	}
 }
 
-// Close stops every listener and background task.
+// Close stops every listener and background task. Open requests get five
+// seconds; Run drains for longer before it calls Close.
 func (s *Server) Close() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.drainPorts(ctx)
 	s.mu.Lock()
-	for p, bp := range s.ports {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		bp.shutdown(ctx)
-		cancel()
-		delete(s.ports, p)
-	}
 	if s.health != nil {
 		s.health()
 		s.health = nil
@@ -719,8 +733,15 @@ func (s *Server) startAdmin() error {
 			io.WriteString(w, "ready\n")
 			return
 		}
-		plain(w, http.StatusServiceUnavailable, "not ready")
+		why := "not ready"
+		if s.Draining() {
+			why = "not ready: shutting down"
+		}
+		plain(w, http.StatusServiceUnavailable, why)
 	})
+	// /live says only that the process answers: a draining gateway is not ready
+	// but must not be restarted.
+	mux.HandleFunc("/live", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "live\n") })
 	jsonOut := func(f func() any) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			v := f()
@@ -744,6 +765,7 @@ func (s *Server) startAdmin() error {
 			cp.Chaos = s.chaosForStatus()
 			cp.LoadBalancing = s.lbStatus()
 			cp.Listening = s.listenPorts()
+			cp.Draining = s.Draining()
 			return &cp
 		}
 		return nil

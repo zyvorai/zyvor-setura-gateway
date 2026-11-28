@@ -21,7 +21,7 @@ setura explain http://orders.mactra.test:8080/checkout --address 127.0.0.1 --bac
 | `gateway run --config FILE` | Serve a snapshot file; reload it when it changes. |
 | `gateway run --kubernetes` | In-cluster controller and data plane. |
 | `gateway up FILE` | Local demo: starts in-process demo backends on loopback for every loopback endpoint nothing listens on, serves FILE, prints a ready-made `explain` command. |
-| `gateway install` | Prints (never applies) Namespace, ServiceAccount, ClusterRole/Binding, GatewayClass, Deployment and Service YAML. Flags: `--namespace`, `--image`, `--class`, `--replicas`. |
+| `gateway install` | Prints (never applies) Namespace, ServiceAccount, ClusterRole/Binding, GatewayClass, Deployment and Service YAML. Flags: `--namespace`, `--image`, `--class`, `--replicas` and more ([install options](install-options.md)). |
 
 Flags for `run` and `up`: `--bind ADDR` (default `127.0.0.1`), `--port-map A=B[,..]`
 (serve spec port A on port B; 0 means any free port), `--port-offset N` (added to spec
@@ -33,6 +33,9 @@ loopback) with `--admin-open-ready`, `--ocsp-staple`,
 `--access-log-gzip`; SIGHUP rotates). Resilience, observability and traffic-protection flags
 are in [resilience](resilience.md) and [observability](observability.md), and `gateway help`
 lists them all; a `resilience` block in the config file sets the resilience ones (flags win).
+`--shutdown-delay` and `--shutdown-timeout` control the graceful shutdown
+([restarts](restarts.md)). The admin endpoint answers `/ready` (503 until a configuration
+is applied, and again while shutting down) and `/live` (200 while the process runs).
 Kubernetes mode adds `--kube-api`,
 `--kube-token-file` and `--kube-ca-file` (defaults are the in-cluster service account).
 Exit codes follow Setura: 0 ok, 2 usage or setup failure (including a refused first

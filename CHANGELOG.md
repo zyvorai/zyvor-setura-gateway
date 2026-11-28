@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Graceful shutdown and lossless rollouts.** On `SIGTERM` the gateway fails `/ready` at once, gives up the status Lease, keeps accepting and serving for `--shutdown-delay` (asking clients to reconnect with `Connection: close` or `GOAWAY`), then closes the listeners and gives open requests, upgraded and TCP connections `--shutdown-timeout` to finish. New admin path `/live`. `gateway install` and the Helm chart now surge one pod before removing one (`maxUnavailable: 0`), set `minReadySeconds`, `terminationGracePeriodSeconds`, faster readiness probes and a liveness probe on `/live`, and with two or more replicas print a `PodDisruptionBudget` and spread the pods over nodes. New install options `--shutdown-delay` and `--shutdown-timeout`. A hard kill still drops requests; see `docs/restarts.md`.
+
 - **JSON, regex and header assertions.** `explain --json-path "$.a.b[0]=VALUE"` (values: exact, `*`, `!=`, `>`, `>=`, `<`, `<=`, `~regex`), `--body-matches REGEX`, and header values `~REGEX` and `!` (absent); the same as `json`, `body_matches` and `headers` keys in `check` and `watch` files.
 - **`check --retries N --retry-interval D`** and per-case `retries` and `retry_interval_ms`: a failed case is probed again, and `attempts` is reported when it was.
 - **`certs` list mode.** Several `HOST:PORT` arguments or `--file FILE` print one table sorted by soonest expiry, with `--json`.
@@ -15,6 +17,10 @@
 - **`bench --threshold`.** Pass conditions such as `p95<200`, `error_rate<0.01`, `rps>=50`.
 - **`watch --alert-after` and `--alert-recover-after`.** Alert only after N consecutive failed or passed probes.
 - **`setura echo` speaks gRPC.** It also accepts cleartext HTTP/2 and answers any unary call with status OK and its identity.
+
+### Behaviour changes
+
+- A gateway in `--kubernetes` mode now takes about 5 seconds (the delay) to exit after `SIGTERM`, 10 with the new manifests. Open requests get 20 seconds instead of 5 in every mode. A second signal exits at once. Apply the new manifests together with the new image: older images do not know the new flags.
 
 ### Fixed
 

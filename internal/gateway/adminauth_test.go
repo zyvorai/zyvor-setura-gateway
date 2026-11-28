@@ -80,9 +80,12 @@ func TestAdminTokenRules(t *testing.T) {
 	if code, _, _ := adminGet(t, a, "/stats", "Cookie", adminCookie+"="+adminTok); code != 503 && code != 200 {
 		t.Errorf("cookie: %d", code)
 	}
-	// /ready stays open with --admin-open-ready, and only /ready.
+	// The probe paths stay open with --admin-open-ready, and only those.
 	if code, _, _ := adminGet(t, a, "/ready"); code != 503 { // not applied yet: the handler ran, so the guard let it in
 		t.Errorf("/ready: %d", code)
+	}
+	if code, _, _ := adminGet(t, a, "/live"); code != 200 {
+		t.Errorf("/live: %d", code)
 	}
 	if code, _, _ := adminGet(t, a, "/metrics"); code != 401 {
 		t.Errorf("/metrics must still need the token: %d", code)
@@ -104,8 +107,10 @@ func TestAdminOpenReadyIsOffByDefault(t *testing.T) {
 	s := New(Options{Admin: "127.0.0.1:0", AdminToken: adminTok})
 	t.Cleanup(s.Close)
 	s.startAdmin()
-	if code, _, _ := adminGet(t, s.AdminAddr(), "/ready"); code != 401 {
-		t.Errorf("/ready without --admin-open-ready: %d", code)
+	for _, path := range []string{"/ready", "/live"} {
+		if code, _, _ := adminGet(t, s.AdminAddr(), path); code != 401 {
+			t.Errorf("%s without --admin-open-ready: %d", path, code)
+		}
 	}
 }
 

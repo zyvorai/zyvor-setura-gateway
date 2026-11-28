@@ -104,6 +104,7 @@ metadata:
 spec:
   replicas: 2
   # hostNetwork: two pods cannot bind the same node port, so replace one at a time.
+  # A node is without its gateway from the old pod's exit until the new one is ready.
   strategy:
     type: RollingUpdate
     rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
@@ -114,8 +115,17 @@ spec:
       labels: {app.kubernetes.io/name: setura-gateway}
     spec:
       serviceAccountName: setura-gateway
+      # --shutdown-delay plus --shutdown-timeout, and a margin (docs/restarts.md).
+      terminationGracePeriodSeconds: 50
       hostNetwork: true   # --host-network: the controller binds node ports 8080, 8443 and the listener ports
       dnsPolicy: ClusterFirstWithHostNet
+      # Prefer one replica per node, so that losing a node leaves a gateway.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: setura-gateway}
       nodeSelector:
         disk: ssd
         node-role.kubernetes.io/edge: "true"
@@ -132,8 +142,10 @@ spec:
             - --bind=0.0.0.0
             - --port-offset=8000   # 80 -> 8080, 443 -> 8443 without root
             - --admin=0.0.0.0:19000
-            - --admin-open-ready   # kubelet probes read /ready; every other admin path needs the token
+            - --admin-open-ready   # kubelet probes read /ready and /live; every other admin path needs the token
             - --leader-elect       # one replica writes status, all serve traffic
+            - --shutdown-delay=10s     # keep serving, not ready, while endpoint removal propagates
+            - --shutdown-timeout=30s   # then give open requests this long to finish
             - --expose-gateway-ports
             - --rate-limit=100
             - --rate-key=header:X-Api-Key
@@ -156,8 +168,10 @@ spec:
             - {name: lp18443, containerPort: 18443}
           readinessProbe:
             httpGet: {path: /ready, port: admin}
+            periodSeconds: 2
+            failureThreshold: 6   # longer than --shutdown-delay, see docs/restarts.md
           livenessProbe:
-            httpGet: {path: /ready, port: admin}
+            httpGet: {path: /live, port: admin}   # stays up while the gateway drains
             initialDelaySeconds: 10
           resources:
             requests:
@@ -166,6 +180,16 @@ spec:
             limits:
               cpu: "1"
               memory: 256Mi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: setura-gateway
+  namespace: gw
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: setura-gateway}
 ---
 apiVersion: v1
 kind: Service

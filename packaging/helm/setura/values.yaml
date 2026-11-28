@@ -19,7 +19,15 @@ image:
 className: setura
 
 # --replicas: all replicas serve traffic; --leader-elect picks one status writer.
+# 2 or more also render a PodDisruptionBudget and spread the pods over nodes.
 replicas: 1
+
+# --shutdown-delay and --shutdown-timeout, in seconds. A stopping pod reports not
+# ready and keeps serving for delaySeconds, then gives open requests timeoutSeconds
+# to finish. terminationGracePeriodSeconds is their sum plus 10 (docs/restarts.md).
+shutdown:
+  delaySeconds: 10
+  timeoutSeconds: 30
 
 # --expose-gateway-ports: the controller adds Service ports for Gateway
 # listener ports and is granted patch on its own Service only.

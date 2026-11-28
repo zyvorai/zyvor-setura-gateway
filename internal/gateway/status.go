@@ -85,6 +85,9 @@ type StatusDoc struct {
 	// Listening is every bound listener with its spec port and real address
 	// (portinfo.go). Served by the admin /status only.
 	Listening []ListenPort `json:"listening,omitempty"`
+	// Draining is set while the gateway shuts down (drain.go). Served by the
+	// admin /status only.
+	Draining bool `json:"draining,omitempty"`
 }
 
 func mkCond(prev []Condition, typ string, f fact, gen int64, now time.Time) Condition {

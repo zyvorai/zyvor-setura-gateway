@@ -24,7 +24,7 @@ CHECKS="weighted_split consistent_hash least_request direct_response route_ratel
 compression cors redirect_rewrite jwt apikey_basic authorization ip_deny header_vars accesslog chaos contract
 metering ai_gateway redis_ratelimit h2c_upstream hot_reload why_replay_prcheck metrics admin_token install_manifest doctor
 jwt_algorithms traffic_shaping typo_safety chaos_plan ai_privacy split_protocols probe_inputs
-no_endpoints"
+no_endpoints graceful_shutdown"
 
 ONLY=(); VERBOSE=0; KEEP=0
 while [ $# -gt 0 ]; do
@@ -1300,6 +1300,23 @@ check_no_endpoints() {
   local i s=0 u=0 o; for i in $(seq 1 100); do o=$(code "$(G /split)"); [ "$o" = 200 ] && s=$((s+1)); [ "$o" = 503 ] && u=$((u+1)); done
   between "the empty backend keeps its half of a split (200s)" "$s" 25 75
   eq "the rest of the split is 503" "$((s+u))" 100
+}
+
+# ============================================================================ 37
+check_graceful_shutdown() {
+  local pa; pa=$(echo_up a)
+  mksnap "$W/s.json" "[{$(pfx /),\"backendRefs\":[$(ref a)]}]" "$(be a "$pa")"
+  gw "$W/s.json" --shutdown-delay 3s --shutdown-timeout 5s || return
+  eq "ready before the signal" "$(code "$(A /ready)")" 200
+  kill -TERM "$GWPID"; sleep 0.5
+  eq "/ready fails at once" "$(code "$(A /ready)")" 503
+  eq "/live stays up" "$(code "$(A /live)")" 200
+  eq "new connections are still served during the delay" "$(code "$(G /)")" 200
+  eq "and told to reconnect elsewhere" "$(hdr Connection "$(G /)")" close
+  local i; for i in $(seq 1 60); do kill -0 "$GWPID" 2>/dev/null || break; sleep 0.2; done
+  if kill -0 "$GWPID" 2>/dev/null; then fail "the gateway did not exit after the delay"; else pass "the gateway exited after the delay"; fi
+  eq "the listener is closed afterwards" "$(code "$(G /)")" 000
+  has "shutdown is logged" "$(cat "$W/gateway.log")" "drained in"
 }
 
 # ============================================================================ runner
