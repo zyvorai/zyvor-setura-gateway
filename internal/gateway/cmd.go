@@ -74,7 +74,7 @@ Flags for run and up:
   --shutdown-delay DUR  on SIGTERM or Ctrl-C, report not ready but keep accepting and serving for DUR, so that load balancers
                         and kube-proxy stop sending new connections first (default 0; 5s with --kubernetes)
   --shutdown-timeout DUR   then close the listeners and give open requests, upgraded and TCP connections DUR to finish before
-                        they are cut (default 20s). A second signal exits at once (docs/rollouts.md)
+                        they are cut (default 20s). A second signal exits at once (docs/restarts.md)
   --udp-idle-timeout DUR   close a UDP session after DUR without client datagrams (default 30s)
   --access-log FILE|-|off   access log (default "-", stdout)
   --access-log-format json|text   access log format (default json)
