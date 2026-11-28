@@ -272,8 +272,8 @@ without touching what the client sees: see [shadow.md](shadow.md), the
 * A BackendTLSPolicy turns plain `host:port` endpoints into https ones. One backend (Service
   port) has one TLS identity: the Gateway client certificate and policy of the first route
   that resolves it. Session persistence tokens are signed with a per-process key unless
-  `SETURA_GATEWAY_SESSION_KEY` is set, so they do not survive a restart or move between
-  replicas by default. TCPRoute and UDPRoute have nothing to match on: a listener sends all
+  `SETURA_GATEWAY_SESSION_KEY` is set (`gateway install --session-key-secret`), so by default
+  they do not survive a restart or move between replicas. TCPRoute and UDPRoute have nothing to match on: a listener sends all
   traffic to the oldest attached route's first rule with a backend. UDP is not retried, not
   health checked and not rate limited; UDP has no PROXY protocol (TCP does, see above).
 * ListenerSet listeners follow the Gateway's rules for conflicts (the Gateway's own listeners

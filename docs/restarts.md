@@ -70,7 +70,7 @@ in the Kubernetes API stays inside each pod:
 
 | State | With several replicas |
 | --- | --- |
-| Session persistence tokens | Signed with a per-process key: set the same `SETURA_GATEWAY_SESSION_KEY` on all of them, or a session is lost when it reaches another pod. |
+| Session persistence tokens | Signed with a per-process key unless there is a shared one: see [session keys](#session-keys). |
 | OIDC sessions | Shared: they are sealed with the policy's `cookieKeys`. |
 | Rate limits | Per replica. Use `--rate-limit-share N`, or Redis for one shared count ([shared-rate-limits](shared-rate-limits.md)). |
 | API plans and usage, AI budgets, learned contract | Per replica. |
@@ -80,6 +80,23 @@ in the Kubernetes API stays inside each pod:
 
 Two replicas also cover what one cannot: a pod that crashes, and an eviction whose
 replacement is slow to start.
+
+### Session keys
+
+A `sessionPersistence` token is only honoured by a gateway that holds the key that
+signed it. Without a configured key every process makes its own, so a rollout ends
+all sessions and, with two replicas, a client is pinned only while it keeps reaching
+the same pod. Give all of them one key from a Secret:
+
+    kubectl -n setura-system create secret generic setura-session \
+      --from-literal=key="$(openssl rand -hex 32)"
+    setura gateway install --session-key-secret setura-session ... | kubectl apply -f -
+
+(chart: `sessionKeySecret`). The Secret is never printed, so re-applying does not
+change it. The gateway reads it at start: after changing it, restart the Deployment,
+and expect every session to be placed afresh. While a route uses session persistence
+and a cluster gateway has no shared key, the route's `Accepted` condition and
+`setura why` carry a warning. A key under 32 bytes is logged as a warning.
 
 ## What can still fail
 

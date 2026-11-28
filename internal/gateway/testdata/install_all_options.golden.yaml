@@ -4,6 +4,10 @@
 # Gateway API CRDs v1.7.0 (standard channel) are not part of this document. Install them first, once per cluster:
 #   kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
 #
+# Session persistence tokens are signed with the key in Secret edge-session (key key), which is not
+# printed here. Create it once; the pod starts when it exists:
+#   kubectl -n gw create secret generic edge-session --from-literal=key=$(openssl rand -hex 32)
+#
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -160,6 +164,8 @@ spec:
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             - name: POD_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: SETURA_GATEWAY_SESSION_KEY   # --session-key-secret: sessions survive restarts and work on every replica
+              valueFrom: {secretKeyRef: {name: edge-session, key: key}}
           ports:
             - {name: http, containerPort: 8080}
             - {name: https, containerPort: 8443}

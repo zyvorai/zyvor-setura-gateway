@@ -29,6 +29,12 @@ shutdown:
   delaySeconds: 10
   timeoutSeconds: 30
 
+# --session-key-secret: an existing Secret (key "key") that signs session
+# persistence tokens, so sessions survive restarts and work on every replica.
+# Create it once: kubectl -n setura-system create secret generic NAME \
+#   --from-literal=key="$(openssl rand -hex 32)"
+sessionKeySecret: ""
+
 # --expose-gateway-ports: the controller adds Service ports for Gateway
 # listener ports and is granted patch on its own Service only.
 exposeGatewayPorts: false

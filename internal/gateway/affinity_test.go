@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -194,6 +195,47 @@ func TestSessionPersistencePerBackendRef(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		if r := req(t, c, "http", "GET", "x.test:8080", "/", "", "Cookie", "refsid="+tok); r.Echo.Name != first.Echo.Name {
 			t.Fatalf("backendRef session moved")
+		}
+	}
+}
+
+// In a cluster, session persistence without a shared key is worth a warning:
+// every rollout would end the sessions.
+func TestKubernetesSessionKeyWarning(t *testing.T) {
+	for name, tc := range map[string]struct {
+		key    string
+		sticky bool
+		warn   bool
+	}{"no key": {"", true, true}, "shared key": {strings.Repeat("k", 32), true, false}, "no session persistence": {"", false, false}} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(SessionKeyEnv, tc.key)
+			up := newUpstream(t, "u")
+			api := newFakeAPI(t)
+			api.seed(up.addr())
+			r := m{"backendRefs": l{m{"name": "orders", "port": 80}}}
+			if tc.sticky {
+				r["sessionPersistence"] = m{"sessionName": "s"}
+			}
+			api.put("httproutes", "shop", "orders", m{"spec": m{"parentRefs": l{m{"name": "edge", "namespace": "infra"}}, "rules": l{r}}})
+			s, _, _ := kubeServer(t, api, nil)
+			c := cond(s.Status().Routes["shop/orders"].Parents[0].Conditions, "Accepted")
+			if c.Status != "True" || strings.Contains(c.Message, SessionKeyEnv) != tc.warn {
+				t.Errorf("Accepted %s %q, want warning %v", c.Status, c.Message, tc.warn)
+			}
+		})
+	}
+}
+
+func TestShortSessionKeyIsReported(t *testing.T) {
+	for key, warn := range map[string]bool{"": false, "short": true, strings.Repeat("k", 32): false} {
+		t.Setenv(SessionKeyEnv, key)
+		var diag syncBuf
+		New(Options{Admin: "off", Diag: &diag}).Close()
+		if strings.Contains(diag.String(), SessionKeyEnv) != warn {
+			t.Errorf("key of %d bytes: %q", len(key), diag.String())
+		}
+		if key != "" && strings.Contains(diag.String(), key) {
+			t.Error("the key was written to diagnostics")
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -209,6 +210,9 @@ func New(opts Options) *Server {
 		hist: newRateHistory(), trusted: trustedNets(opts.Obs.TrustedProxies)}
 	if opts.ClientAllow != nil {
 		s.defaultAllow, _ = opts.ClientAllow.compile() // validated by the flags
+	}
+	if k := os.Getenv(SessionKeyEnv); k != "" && len(k) < minSessionKey {
+		s.diag("warning: %s is %d bytes; use at least %d random bytes, for example openssl rand -hex 32", SessionKeyEnv, len(k), minSessionKey)
 	}
 	s.dns = newDNSCache(opts.DNS, s.res.now)
 	if opts.LoadBalancer != nil {

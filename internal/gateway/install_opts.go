@@ -158,8 +158,12 @@ func (o InstallOptions) Validate() error {
 	default:
 		return fmt.Errorf("--gateway-api-channel %q: want standard or experimental", o.GatewayAPIChannel)
 	}
-	if o.AdminTokenSecret != "" && !regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`).MatchString(o.AdminTokenSecret) {
+	secretName := regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+	if o.AdminTokenSecret != "" && !secretName.MatchString(o.AdminTokenSecret) {
 		return fmt.Errorf("--admin-token-secret %q is not a valid Secret name", o.AdminTokenSecret)
+	}
+	if o.SessionKeySecret != "" && !secretName.MatchString(o.SessionKeySecret) {
+		return fmt.Errorf("--session-key-secret %q is not a valid Secret name", o.SessionKeySecret)
 	}
 	if o.Replicas < 0 {
 		return fmt.Errorf("--replicas must not be negative")

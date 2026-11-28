@@ -201,6 +201,8 @@ Flags for install (output is plain YAML; docs/install-options.md):
   --arg FLAG            append one flag to the controller args, e.g. --arg --rate-limit=100; repeatable
   --resources requests.cpu=100m,requests.memory=64Mi,limits.cpu=500m,limits.memory=256Mi   any subset
   --node-selector K=V[,K=V]   schedule on labelled nodes; repeatable
+  --session-key-secret NAME   Secret (key "key") signing session persistence tokens, so sessions survive restarts and
+                        work on every replica; not printed (docs/restarts.md)
   --admin-token-secret NAME   Secret holding the admin token (default setura-gateway-admin, key token); not printed
   --no-admin-secret           do not print the admin Secret (use --admin-token-secret NAME, or create setura-gateway-admin yourself)
   --create-admin-secret       print the Secret even with --admin-token-secret
@@ -612,6 +614,7 @@ func Main(args []string, stdout, stderr io.Writer, lint func([]byte) (bool, stri
 			return err
 		})
 		fs.StringVar(&io.AdminTokenSecret, "admin-token-secret", "", "use this existing Secret (key token) for the admin token instead of printing one; re-applying then never rotates it")
+		fs.StringVar(&io.SessionKeySecret, "session-key-secret", "", "read the session persistence signing key from this existing Secret (key \"key\"), shared by all replicas and kept across restarts; not printed")
 		noAdmin := fs.Bool("no-admin-secret", false, "do not print the admin token Secret; create "+DefaultAdminSecret+" yourself (re-applying then never rotates the token)")
 		fs.BoolVar(&io.CreateAdminSecret, "create-admin-secret", false, "print the admin token Secret even with --admin-token-secret (printed by default unless one of the two options above is given)")
 		fs.BoolVar(&io.CRDs, "crds", false, "print the command that installs the Gateway API CRDs first")

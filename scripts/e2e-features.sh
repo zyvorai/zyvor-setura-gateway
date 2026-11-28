@@ -24,7 +24,8 @@ CHECKS="weighted_split consistent_hash least_request direct_response route_ratel
 compression cors redirect_rewrite jwt apikey_basic authorization ip_deny header_vars accesslog chaos contract
 metering ai_gateway redis_ratelimit h2c_upstream hot_reload why_replay_prcheck metrics admin_token install_manifest doctor
 jwt_algorithms traffic_shaping typo_safety chaos_plan ai_privacy split_protocols probe_inputs
-no_endpoints graceful_shutdown connect_retry"
+no_endpoints graceful_shutdown connect_retry
+shared_session_key"
 
 ONLY=(); VERBOSE=0; KEEP=0
 while [ $# -gt 0 ]; do
@@ -1330,6 +1331,25 @@ check_connect_retry() {
   _gw P0 A0 noretry "$W/s.json" --outlier-failures 0 --connect-retries 0 || return
   local bad=0; for i in $(seq 1 20); do [ "$(code -X POST -d x "http://127.0.0.1:$P0/")" = 502 ] && bad=$((bad+1)); done
   ge "with --connect-retries 0 the dead endpoint shows" "$bad" 5
+}
+
+# ============================================================================ 39
+check_shared_session_key() { # a session cookie from one replica is honoured by another that holds the same key
+  local pa pb; pa=$(echo_up a); pb=$(echo_up b)
+  mksnap "$W/s.json" "[{$(pfx /),\"sessionPersistence\":{\"sessionName\":\"sid\"},\"backendRefs\":[$(ref a 1),$(ref b 1)]}]" "$(be a "$pa" b "$pb")"
+  local key; key=$(openssl rand -hex 32)
+  SETURA_GATEWAY_SESSION_KEY=$key gw "$W/s.json" || return
+  local first=$GWP
+  SETURA_GATEWAY_SESSION_KEY=$key _gw P2 A2 replica "$W/s.json" || return
+  SETURA_GATEWAY_SESSION_KEY=$(openssl rand -hex 32) _gw P3 A3 other "$W/s.json" || return
+  local cookie who i same=0 moved=0
+  cookie=$(hdr Set-Cookie "http://127.0.0.1:$first/" | cut -d';' -f1)
+  has "a session cookie is issued" "$cookie" "sid="
+  who=$(H -b "$cookie" "http://127.0.0.1:$first/")
+  for i in $(seq 1 20); do [ "$(H -b "$cookie" "http://127.0.0.1:$P2/")" = "$who" ] && same=$((same+1)); done
+  eq "the replica with the same key keeps the client on its backend" "$same" 20
+  for i in $(seq 1 20); do [ "$(H -b "$cookie" "http://127.0.0.1:$P3/")" = "$who" ] || moved=$((moved+1)); done
+  ge "a gateway with another key ignores the cookie" "$moved" 1
 }
 
 # ============================================================================ runner

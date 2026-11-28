@@ -41,6 +41,9 @@ type InstallOptions struct {
 	// name (nil: 10s; 0: 30s). The pod's grace period is derived from them.
 	ShutdownDelay   *time.Duration
 	ShutdownTimeout time.Duration
+	// SessionKeySecret names a Secret (key "key") every replica reads the session
+	// persistence signing key from. It is never printed.
+	SessionKeySecret string
 
 	adminToken string // tests: fixed token for golden output
 }
@@ -77,6 +80,9 @@ func (o InstallOptions) shutdown() (delay, timeout time.Duration, graceSeconds i
 
 // AdminSecretKey is the key of the admin token inside its Secret.
 const AdminSecretKey = "token"
+
+// SessionSecretKey is the data key of the --session-key-secret Secret.
+const SessionSecretKey = "key"
 
 // DefaultAdminSecret is the Secret the controller reads its admin token from
 // unless --admin-token-secret names another one.
@@ -227,7 +233,7 @@ EXPOSE_ARG          securityContext:
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             - name: POD_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
-          ports:
+SESSION_ENV          ports:
             - {name: http, containerPort: 8080}
             - {name: https, containerPort: 8443}
             - {name: admin, containerPort: 19000}
@@ -272,7 +278,7 @@ SERVICE_SPEC`
 	}
 	delay, timeout, grace := o.shutdown()
 	r := strings.NewReplacer("GRACE_SECONDS", fmt.Sprint(grace), "READY_FAILURES", fmt.Sprint(readinessFailures(delay)), "SHUTDOWN_DELAY", delay.String(), "SHUTDOWN_TIMEOUT", timeout.String(),
-		"PDB_DOC", disruptionBudget(o), "ENVOY_RULES", envoyRules, "EXPOSE_RULES", exposeRules, "EXPOSE_ARG", exposeArg+extraArgs(o.Args),
+		"PDB_DOC", disruptionBudget(o), "SESSION_ENV", sessionKeyEnv(o), "ENVOY_RULES", envoyRules, "EXPOSE_RULES", exposeRules, "EXPOSE_ARG", exposeArg+extraArgs(o.Args),
 		"HEADER_NOTES", installHeader(o), "SECRET_DOC", adminSecretDoc(o), "STRATEGY", installStrategy(o),
 		"POD_SPEC_EXTRA", podSpecExtra(o), "EXTRA_CONTAINER_PORTS", extraContainerPorts(o),
 		"RESOURCES", resourcesYAML(o.Resources), "SERVICE_SPEC", serviceSpec(o),
@@ -357,6 +363,14 @@ func extraArgs(args []string) string {
 		fmt.Fprintf(&b, "            - %s\n", yamlScalar(a))
 	}
 	return b.String()
+}
+
+func sessionKeyEnv(o InstallOptions) string {
+	if o.SessionKeySecret == "" {
+		return ""
+	}
+	return "            - name: " + SessionKeyEnv + "   # --session-key-secret: sessions survive restarts and work on every replica\n" +
+		"              valueFrom: {secretKeyRef: {name: " + yamlScalar(o.SessionKeySecret) + ", key: " + SessionSecretKey + "}}\n"
 }
 
 func installStrategy(o InstallOptions) string {
@@ -470,6 +484,9 @@ func installHeader(o InstallOptions) string {
 	}
 	if !o.CreateAdminSecret {
 		fmt.Fprintf(&b, "#\n# The admin token is read from Secret %s (key %s), which is not printed here so that\n# re-applying this document never rotates it. Create it once, right after the first apply (the pod starts when it exists):\n#   kubectl -n %s create secret generic %s --from-literal=%s=$(openssl rand -hex 24)\n# or print a Secret with --create-admin-secret.\n", o.AdminTokenSecret, AdminSecretKey, o.Namespace, o.AdminTokenSecret, AdminSecretKey)
+	}
+	if n := o.SessionKeySecret; n != "" {
+		fmt.Fprintf(&b, "#\n# Session persistence tokens are signed with the key in Secret %s (key %s), which is not\n# printed here. Create it once; the pod starts when it exists:\n#   kubectl -n %s create secret generic %s --from-literal=%s=$(openssl rand -hex 32)\n", n, SessionSecretKey, o.Namespace, n, SessionSecretKey)
 	}
 	if b.Len() > 0 {
 		b.WriteString("#\n")

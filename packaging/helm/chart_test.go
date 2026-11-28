@@ -96,6 +96,7 @@ func TestChartHasEveryInstallOption(t *testing.T) {
 		"class":                "className:",
 		"replicas":             "replicas:",
 		"shutdown-delay":       "shutdown:",
+		"session-key-secret":   "sessionKeySecret:",
 		"shutdown-timeout":     "shutdown:",
 		"expose-gateway-ports": "exposeGatewayPorts:",
 	} {
@@ -152,7 +153,7 @@ func TestChartRolloutSettingsMatchInstall(t *testing.T) {
 		var out []string
 		for _, l := range strings.Split(yaml, "\n") {
 			l, _, _ = strings.Cut(l, " #")
-			for _, key := range []string{"minReadySeconds", "maxSurge", "terminationGracePeriodSeconds", "--shutdown-", "periodSeconds", "failureThreshold", "path: /", "maxUnavailable", "topologyKey", "whenUnsatisfiable"} {
+			for _, key := range []string{"minReadySeconds", "maxSurge", "terminationGracePeriodSeconds", "--shutdown-", "periodSeconds", "failureThreshold", "path: /", "SETURA_GATEWAY_SESSION_KEY", "key: key}", "maxUnavailable", "topologyKey", "whenUnsatisfiable"} {
 				if strings.Contains(l, key) && !strings.HasPrefix(strings.TrimSpace(l), "#") {
 					out = append(out, strings.TrimSpace(l))
 					break
@@ -165,7 +166,7 @@ func TestChartRolloutSettingsMatchInstall(t *testing.T) {
 	delay := 15 * time.Second
 	for set, o := range map[string]gateway.InstallOptions{
 		"replicas=1": {},
-		"replicas=2,shutdown.delaySeconds=15,shutdown.timeoutSeconds=90": {Replicas: 2, ShutdownDelay: &delay, ShutdownTimeout: 90 * time.Second},
+		"replicas=2,shutdown.delaySeconds=15,shutdown.timeoutSeconds=90,sessionKeySecret=sess": {Replicas: 2, ShutdownDelay: &delay, ShutdownTimeout: 90 * time.Second, SessionKeySecret: "sess"},
 	} {
 		out, err := exec.Command(helm, "template", "setura", "setura", "--set", set).CombinedOutput()
 		if err != nil {

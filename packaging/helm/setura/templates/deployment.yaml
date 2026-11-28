@@ -51,6 +51,10 @@ spec:
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             - name: POD_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+{{- with .Values.sessionKeySecret }}
+            - name: SETURA_GATEWAY_SESSION_KEY   # sessions survive restarts and work on every replica
+              valueFrom: {secretKeyRef: {name: {{ . }}, key: key}}
+{{- end }}
           ports:
             - {name: http, containerPort: 8080}
             - {name: https, containerPort: 8443}
