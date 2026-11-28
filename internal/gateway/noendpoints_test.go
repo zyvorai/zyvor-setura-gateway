@@ -170,3 +170,17 @@ func TestNoReadyEndpointsOtherProtocols(t *testing.T) {
 		}
 	})
 }
+
+// An ExternalAuth service without ready endpoints cannot allow anything: the
+// request is denied, as for any authorization service that cannot be reached.
+func TestExternalAuthWithoutEndpointsFailsClosed(t *testing.T) {
+	be, ups := upstreams(t, "a")
+	be["authz"] = m{"endpoints": []any{}}
+	s := startServer(t, snap(httpGateway(""), map[string]m{"r": authRoute("HTTP", "authz", nil)}, be), nil)
+	if r := get(t, s, "auth.test", "/"); r.Status != 403 {
+		t.Errorf("status %d, want 403", r.Status)
+	}
+	if n := len(ups["a"].seen()); n != 0 {
+		t.Errorf("the backend saw %d requests that were never authorised", n)
+	}
+}
