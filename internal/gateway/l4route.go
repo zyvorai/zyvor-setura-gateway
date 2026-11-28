@@ -283,6 +283,10 @@ func (s *Server) tcpProxy(rl *rawListener, c net.Conn, port int) {
 	}
 	backendKey, line.BackendWeight = ref.B.Key, ref.Weight
 	open.set(func(v *OpenView) { v.Listener, v.Route, v.Backend = l.Key, routeKey, backendKey })
+	if ref.B.empty() {
+		status, line.Error = http.StatusServiceUnavailable, noReadyEndpoints
+		return
+	}
 	up, ep, attempts, dialTime, err := s.dialBackend(ref.B, "tcp")
 	if err == nil {
 		if err = writeProxyTo(up, ref.B, c); err != nil {
@@ -408,6 +412,11 @@ func (u *udpProxy) session(addr net.Addr) *udpSession {
 	if ref == nil || ref.B == nil {
 		s.stats.record(e.RouteKey, "", http.StatusInternalServerError)
 		s.l4.bump(&s.l4.failures, l4Key(protoUDP, e.RouteKey, ""), 1)
+		return nil
+	}
+	if ref.B.empty() {
+		s.stats.record(e.RouteKey, ref.B.Key, http.StatusServiceUnavailable)
+		s.l4.bump(&s.l4.failures, l4Key(protoUDP, e.RouteKey, ref.B.Key), 1)
 		return nil
 	}
 	up, _, _, _, err := s.dialBackend(ref.B, "udp")

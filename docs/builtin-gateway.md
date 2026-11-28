@@ -119,9 +119,22 @@ hostnames inherits the listener's.
 ### Backends and weights
 
 `weight` defaults to 1; 0 means never. Selection is weighted random over every
-backendRef, valid or not, so a share equal to the unresolved refs' weights gets a 500 as
-the spec requires. A rule with no valid backend, or with no backendRefs and no redirect,
-returns 500; no match returns 404.
+backendRef, so each ref that cannot be served keeps its share of the traffic, as the spec
+requires:
+
+| backendRef | `ResolvedRefs` | HTTP | gRPC | TCP, TLS | UDP |
+| --- | --- | --- | --- | --- | --- |
+| Does not resolve: no such Service or port (`BackendNotFound`), unknown kind (`InvalidKind`), missing ReferenceGrant (`RefNotPermitted`) | `False` with that reason | 500 | `UNAVAILABLE` | connection closed | datagrams dropped |
+| Resolves, but there is no ready endpoint (pods scaled to zero or all unready) | `True` | 503 | `UNAVAILABLE` | connection closed | datagrams dropped |
+
+A rule with no backendRefs and no redirect returns 500; no match returns 404. Endpoints that
+exist but fail health checks or are ejected are different: their share moves to the other
+backendRefs while one of them can take it (see [resilience](resilience.md)).
+
+In a snapshot file an empty `endpoints` list is a lint error (`SET052`), so the file is
+refused; with `--force` it is served as a backend without ready endpoints. A Setura
+`Backend` (external backend) without endpoints is a declaration mistake and stays
+`BackendNotFound`.
 
 ## Gateway API support
 
@@ -209,7 +222,8 @@ converged cluster sees no writes and drift is repaired on the next event or resy
   `InvalidCertificateRef`, `InvalidRouteKinds` (an `allowedRoutes.kinds` entry the protocol
   cannot carry), `InvalidKind` and `BackendNotFound` on routes; `supportedKinds` is per
   listener; `observedGeneration` follows `metadata.generation`; a backendRef that does not
-  resolve gets a 500 in proportion to its weight.
+  resolve gets a 500, and one without ready endpoints a 503, in proportion to its weight
+  (see [Backends and weights](#backends-and-weights)).
 
 `setura gateway install` prints the manifests (ClusterRole with `watch`, a namespaced Role
 for Leases, optional Service patch); this tool never applies them. The default

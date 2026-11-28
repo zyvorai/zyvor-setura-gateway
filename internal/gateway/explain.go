@@ -823,11 +823,10 @@ func (tr *Trace) explainTLS(t *Table, l *RTListener, host string, now time.Time)
 }
 
 func (tr *Trace) finishBackends(w *TraceWinner) {
-	usable := false
+	usable, empty := false, false
 	for _, b := range w.Backends {
-		if b.Status == "ok" {
-			usable = true
-		}
+		usable = usable || b.Status == "ok"
+		empty = empty || b.Status == "no-endpoints"
 	}
 	switch {
 	case w.Direct != nil:
@@ -836,6 +835,9 @@ func (tr *Trace) finishBackends(w *TraceWinner) {
 	case w.Redirect != nil:
 		tr.Verdict = VerdictRedirect
 		tr.Reason = fmt.Sprintf("rule %d of %s answers with a %d redirect to %s", w.Rule, w.Route, w.Redirect.Status, w.Redirect.Location)
+	case !usable && empty:
+		tr.Verdict = VerdictNoBackend
+		tr.Reason = fmt.Sprintf("rule %d of %s won, but no backend has a ready endpoint; the gateway answers 503", w.Rule, w.Route)
 	case !usable:
 		tr.Verdict = VerdictNoBackend
 		tr.Reason = fmt.Sprintf("rule %d of %s won, but it has no backend that can take traffic (weights are 0 or no backend resolved); the gateway answers 500", w.Rule, w.Route)
@@ -948,16 +950,13 @@ func (t *Table) distribution(q ExplainRequest, kind, routeKey string, refs []*CR
 		routeNS = parts[len(parts)-2]
 	}
 	out := make([]TraceBackend, len(refs))
-	live := func(c *CRef) bool { return c.B == nil || !q.Live || c.B.available(now) }
+	up := func(b *Backend) bool { return !q.Live || b.available(now) }
+	live := keepsShare(refs, up)
 	sum := 0
 	for _, c := range refs {
 		if live(c) {
 			sum += c.Weight
 		}
-	}
-	all := sum == 0
-	if all {
-		sum = total
 	}
 	for i, c := range refs {
 		tb := TraceBackend{Name: c.Name, Weight: c.Weight, Status: "ok"}
@@ -968,7 +967,7 @@ func (t *Table) distribution(q ExplainRequest, kind, routeKey string, refs []*CR
 		switch {
 		case c.Weight == 0:
 			tb.Status, tb.Reason = "excluded", "weight 0: this backendRef never receives traffic"
-		case !all && !live(c):
+		case !live(c):
 			tb.Status, tb.Reason = "excluded", "every endpoint is unhealthy or ejected, so its share goes to the other backends"
 		default:
 			if sum > 0 {
@@ -982,7 +981,9 @@ func (t *Table) distribution(q ExplainRequest, kind, routeKey string, refs []*CR
 						tb.Reason = f.Reason + ": " + f.Message + "; requests drawn for it get a 500"
 					}
 				}
-			} else if all && !live(c) {
+			} else if c.B.empty() {
+				tb.Status, tb.Reason = "no-endpoints", "the reference resolves but the backend has "+noReadyEndpoints+"; requests drawn for it get a 503"
+			} else if !up(c.B) {
 				tb.Status, tb.Reason = "unavailable", "no endpoint is healthy; the gateway still attempts it because no backend is"
 			}
 		}

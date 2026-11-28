@@ -49,8 +49,8 @@ var prClasses = []struct {
 	{prRoute, "served by a different route", true},
 	{prBackend, "sent to different backends", true},
 	{prTo404, "would turn into 404 (no listener or no route matches)", true},
-	{prTo500, "would turn into 500 (route without a usable backend)", true},
-	{prServed, "newly served (was 404 or 500)", true},
+	{prTo500, "would turn into 500 or 503 (route without a usable backend)", true},
+	{prServed, "newly served (was 404, 500 or 503)", true},
 	{prRedirect, "redirect added, removed or changed", true},
 	{prRewrite, "URL rewrite changed", true},
 	{prAuth, "auth policy changed (new gates can answer 401 or 403)", false},
@@ -207,7 +207,7 @@ func describeDecision(d builtin.Decision) string {
 	case builtin.OutcomeNoRoute:
 		s = "404, no route matches"
 	case builtin.OutcomeNoBackend:
-		s = fmt.Sprintf("500, %s rule %d has no usable backend", d.Route, d.Rule+1)
+		s = fmt.Sprintf("%d, %s rule %d has no usable backend", d.Status, d.Route, d.Rule+1)
 	case builtin.OutcomeRedirect:
 		s = fmt.Sprintf("%s rule %d redirects %d to %s", d.Route, d.Rule+1, d.Status, d.Location)
 	default:

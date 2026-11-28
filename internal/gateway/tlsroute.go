@@ -441,6 +441,10 @@ func (s *Server) passthrough(rl *rawListener, c net.Conn, port int) {
 	}
 	backendKey, line.BackendWeight = ref.B.Key, ref.Weight
 	open.set(func(v *OpenView) { v.Listener, v.Route, v.Backend = l.Key, routeKey, backendKey })
+	if ref.B.empty() {
+		status, line.Error = http.StatusServiceUnavailable, noReadyEndpoints
+		return
+	}
 	var up net.Conn
 	var attempts []attemptRec
 	var dialTime time.Duration

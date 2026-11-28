@@ -217,29 +217,40 @@ func (rs *resilience) observe(b *Backend, ep *Endpoint, bad bool, now time.Time)
 	rs.bump(rs.ejections, b.Key)
 }
 
-// pickRef does the weighted backendRef choice over refs that can take
-// traffic, so weights renormalise when a backend is fully ejected or down.
-// Unresolved refs keep their weight (the spec wants a 500 for that share).
-// When nothing is available it falls back to all refs.
+// keepsShare says which backendRefs keep their share of a rule's traffic. A ref
+// that does not resolve (a 500) or resolves to a backend without any ready
+// endpoint (a 503) always keeps its weight, as the Gateway API requires. A ref
+// whose endpoints are all unhealthy or ejected drops out while the backend of
+// another ref can take the traffic; when none can, every ref stays in.
+func keepsShare(refs []*CRef, available func(*Backend) bool) func(*CRef) bool {
+	fixed := func(c *CRef) bool { return c.B == nil || c.B.empty() }
+	anyUp := false
+	for _, c := range refs {
+		anyUp = anyUp || (c.Weight > 0 && !fixed(c) && available(c.B))
+	}
+	return func(c *CRef) bool { return fixed(c) || !anyUp || available(c.B) }
+}
+
+// pickRef does the weighted backendRef choice over the refs that keep a share
+// (keepsShare), so weights renormalise when a backend is fully ejected or down.
 func (s *Server) pickRef(rule *CRule) *CRef {
 	if rule.Total <= 0 {
 		return nil
 	}
 	now := s.res.now()
-	live := func(c *CRef) bool { return c.B == nil || c.B.available(now) }
+	live := keepsShare(rule.Refs, func(b *Backend) bool { return b.available(now) })
 	total := 0
 	for _, c := range rule.Refs {
 		if live(c) {
 			total += c.Weight
 		}
 	}
-	all := total == 0
-	if all {
-		total = rule.Total
+	if total <= 0 {
+		return nil
 	}
 	n := s.intn(total)
 	for _, c := range rule.Refs {
-		if !all && !live(c) {
+		if !live(c) {
 			continue
 		}
 		if n < c.Weight {

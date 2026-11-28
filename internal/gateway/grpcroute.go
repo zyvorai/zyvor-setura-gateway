@@ -382,6 +382,12 @@ func (s *Server) serveGRPC(w http.ResponseWriter, r *http.Request, port int) {
 		fail(grpcUnavailable, "no valid backend for this route", http.StatusInternalServerError)
 		return
 	}
+	if ref.B.empty() {
+		st.backend, st.weight = ref.B.Key, ref.Weight
+		st.markRoute()
+		fail(grpcUnavailable, "no ready endpoints for this backend", http.StatusServiceUnavailable)
+		return
+	}
 	lq := s.lbFor(nil, r, pg.TLS)
 	ep := ref.B.chooseFor(s.res.now(), nil, lq)
 	st.backend, st.weight = ref.B.Key, ref.Weight

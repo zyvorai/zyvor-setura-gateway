@@ -493,6 +493,9 @@ func (t *Table) externalBackend(kind, routeNS string, ref BackendRef) (*Backend,
 		def.DNS = &DNSDef{Enabled: true}
 	}
 	b, err := newBackend(t.Cfg, key, ref.Name, def)
+	if err == nil && b.empty() { // unlike a Service, a declared Backend without endpoints is a mistake
+		err = fmt.Errorf("backend %s: no endpoints", key)
+	}
 	if err != nil {
 		return nil, fact{false, "BackendNotFound", err.Error()}
 	}

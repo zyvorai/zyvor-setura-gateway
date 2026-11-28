@@ -276,15 +276,23 @@ func newBackend(cfg *Config, key, name string, def *BackendDef) (*Backend, error
 			b.Eps = append(b.Eps, ep)
 		}
 	}
-	if len(b.Eps) == 0 {
-		return nil, fmt.Errorf("backend %s: no endpoints", key)
-	}
+	// A backend without endpoints is still a backend: a Service that exists but
+	// has no ready endpoints is a resolved reference, and requests for it get a
+	// 503 (see empty).
 	b.indexTiers()
 	if err := b.applyProtocol(def); err != nil {
 		return nil, fmt.Errorf("backend %s: %w", key, err)
 	}
 	return b, nil
 }
+
+// noReadyEndpoints is what the data plane says about a backendRef that resolves
+// to a backend with nothing to send to.
+const noReadyEndpoints = "no ready endpoints"
+
+// empty reports whether the backend resolved but has no endpoint at all: a
+// Service whose pods are none or all not ready.
+func (b *Backend) empty() bool { return len(b.Eps) == 0 }
 
 // indexTiers records the priority tiers and zones of the endpoints.
 func (b *Backend) indexTiers() {

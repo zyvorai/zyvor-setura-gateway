@@ -70,12 +70,12 @@ func (t *Table) resolveTLS(spec ReqSpec) Decision {
 		return d
 	}
 	d.Route, d.Rule = e.RouteKey, 0
-	d.Status, d.Outcome = http.StatusInternalServerError, OutcomeNoBackend
+	d.Status, d.Outcome = noBackendStatus(e.Refs), OutcomeNoBackend
 	total, valid := 0, 0
 	agg := map[string]int{}
 	for _, c := range e.Refs {
 		total += c.Weight
-		if c.B != nil {
+		if c.B != nil && !c.B.empty() {
 			valid += c.Weight
 		}
 		if c.Weight > 0 {

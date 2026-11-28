@@ -212,7 +212,7 @@ func (b *cbBody) Close() error {
 // gets its own transport whose per-endpoint connection cap is the limit
 // divided over the endpoints, so excess requests wait for a connection.
 func (s *Server) transportFor(b *Backend, l cbLimits) http.RoundTripper {
-	if l.maxConn <= 0 {
+	if l.maxConn <= 0 || b.empty() {
 		return s.backendTransport(b)
 	}
 	per := (l.maxConn + len(b.Eps) - 1) / len(b.Eps)
