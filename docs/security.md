@@ -194,7 +194,7 @@ fetch happens in the background after start, so the first handshakes may not car
 A GET with `?token=TOKEN` sets the cookie (`HttpOnly`, `SameSite=Strict`) and redirects without
 the token in the URL. Without a token the endpoint answers only a loopback `Host` (blocks DNS
 rebinding) and refuses to start on a non-loopback address, including `:PORT`.
-`--admin-open-ready` leaves `/ready` open so kubelet probes work. The token is never logged,
+`--admin-open-ready` leaves `/ready` and `/live` open so kubelet probes work. The token is never logged,
 printed or included in an error. `setura why --admin`, `connections`, `shadow` and
 `gateway rollout` send `SETURA_ADMIN_TOKEN` when it is set in their environment.
 `gateway install` generates a token Secret, sets `--admin-open-ready` and passes the token

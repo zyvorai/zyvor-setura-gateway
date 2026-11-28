@@ -82,11 +82,37 @@ var (
 	sessionKey     []byte
 )
 
+// SessionKeyEnv holds the key that signs session persistence tokens.
+const SessionKeyEnv = "SETURA_GATEWAY_SESSION_KEY"
+
+// minSessionKey is the shortest session key that is not warned about.
+const minSessionKey = 32
+
+// perProcessKeyWarning is what the status of a route with session persistence
+// says in a cluster when no shared key is configured.
+const perProcessKeyWarning = "sessionPersistence: tokens are signed with a per-process key, so sessions end when the gateway pod is replaced and other replicas do not honour them; set " +
+	SessionKeyEnv + " (setura gateway install --session-key-secret)"
+
+// usesSessionPersistence reports whether any rule or backendRef asks for it.
+func usesSessionPersistence(rules []Rule) bool {
+	for _, r := range rules {
+		if r.SessionPersistence != nil {
+			return true
+		}
+		for _, b := range r.BackendRefs {
+			if b.SessionPersistence != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // sessionSecret signs tokens. SETURA_GATEWAY_SESSION_KEY lets replicas share
 // one key; without it each process makes its own and a restart ends sessions.
 func sessionSecret() []byte {
 	sessionKeyOnce.Do(func() {
-		if k := os.Getenv("SETURA_GATEWAY_SESSION_KEY"); k != "" {
+		if k := os.Getenv(SessionKeyEnv); k != "" {
 			sessionKey = []byte(k)
 			return
 		}

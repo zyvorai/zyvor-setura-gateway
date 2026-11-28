@@ -44,8 +44,9 @@ type kubeCtl struct {
 
 	refs refWatches // per-object watches of referenced Secrets and ConfigMaps (certwatch.go)
 
-	elect atomic.Pointer[elector] // set by Start, read by isLeader from other goroutines
-	wg    sync.WaitGroup
+	elect  atomic.Pointer[elector] // set by Start, read by isLeader from other goroutines
+	resign context.CancelFunc      // stops the elector; set by Start, called by Resign
+	wg     sync.WaitGroup
 }
 
 func (k *KubeSource) isLeader() bool {
@@ -146,8 +147,10 @@ func (k *KubeSource) Start(ctx context.Context, wake func()) time.Duration {
 	if k.Lease != nil {
 		e := newElector(k, *k.Lease, wake)
 		k.elect.Store(e)
+		ectx, resign := context.WithCancel(ctx)
+		k.resign = resign
 		k.wg.Add(1)
-		go func() { defer k.wg.Done(); e.run(ctx) }()
+		go func() { defer k.wg.Done(); e.run(ectx) }()
 	}
 	if k.Poll {
 		return 0
@@ -171,6 +174,14 @@ func (k *KubeSource) Start(ctx context.Context, wake func()) time.Duration {
 		return time.Minute
 	}
 	return k.Resync
+}
+
+// Resign implements Resigner: a draining replica releases the Lease while its
+// watches go on, so another replica writes status without waiting for expiry.
+func (k *KubeSource) Resign() {
+	if k.resign != nil {
+		k.resign()
+	}
 }
 
 // Wait implements Background.

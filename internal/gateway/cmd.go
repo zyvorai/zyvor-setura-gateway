@@ -41,7 +41,7 @@ Flags for run and up:
   --admin ADDR|off      admin endpoint (default 127.0.0.1:19000)
   --pprof ADDR          serve net/http/pprof and /debug/runtime on a loopback ADDR such as 127.0.0.1:6060 (default off)
   --admin-token TOKEN   bearer token for the admin endpoint (or SETURA_ADMIN_TOKEN); required to bind off loopback
-  --admin-open-ready    leave /ready reachable without the token (kubelet probes)
+  --admin-open-ready    leave /ready and /live reachable without the token (kubelet probes)
   --ocsp-staple         fetch and staple OCSP responses for listener certificates (default off)
   --acme-dir DIR        enable ACME (RFC 8555): HTTPS listeners with a hostname and no certificateRefs get certificates
                         from a CA, stored in DIR (0600 files); renewed at 2/3 of the lifetime, hot-swapped into the listener
@@ -71,6 +71,10 @@ Flags for run and up:
                         write Accepted, Conflicted and Overridden conditions with an Unsupported reason listing ignored fields
                         (docs/envoy-compat.md, docs/envoy-gateway-compat.md)
   --force               apply configurations that have lint errors
+  --shutdown-delay DUR  on SIGTERM or Ctrl-C, report not ready but keep accepting and serving for DUR, so that load balancers
+                        and kube-proxy stop sending new connections first (default 0; 5s with --kubernetes)
+  --shutdown-timeout DUR   then close the listeners and give open requests, upgraded and TCP connections DUR to finish before
+                        they are cut (default 20s). A second signal exits at once (docs/restarts.md)
   --udp-idle-timeout DUR   close a UDP session after DUR without client datagrams (default 30s)
   --access-log FILE|-|off   access log (default "-", stdout)
   --access-log-format json|text   access log format (default json)
@@ -133,6 +137,8 @@ Flags for run and up:
                         see docs/security.md, docs/oidc.md and docs/authorization.md; secrets come from env, file or Secret)
   --otlp-retries N, --otlp-backoff DUR, --otlp-queue N   OTLP export retry count (default 4, -1 = none),
                         first backoff (250ms, doubling) and bounded span queue (2048)
+  --connect-retries N   when no connection can be made to an endpoint (nothing was sent), try up to N other endpoints of
+                        the backend; rules with a retry block follow that block instead (default 1, 0-5, 0 = off)
   --retry-budget PCT    retries may not exceed PCT percent of recent requests (default 20)
   --retry-header        add X-Setura-Retries to responses (default off)
   --retry-cross-backend retries may move to another weighted backendRef (rule retry.crossBackend overrides)
@@ -184,6 +190,8 @@ Flags for run and up:
 
 Flags for install (output is plain YAML; docs/install-options.md):
   --namespace NS, --image IMG, --class NAME, --replicas N, --with-monitoring, --expose-gateway-ports
+  --shutdown-delay D (10s), --shutdown-timeout D (30s)   graceful shutdown of the pod; terminationGracePeriodSeconds
+                        follows them (docs/restarts.md)
   --envoy-compat        run the controller with --envoy-compat and grant it read and status access to the Envoy Gateway policy CRDs only
   --service-type ClusterIP|NodePort|LoadBalancer
   --node-port HTTP=30080,HTTPS=30443   map Service ports to node ports (names or numbers); repeatable
@@ -193,6 +201,8 @@ Flags for install (output is plain YAML; docs/install-options.md):
   --arg FLAG            append one flag to the controller args, e.g. --arg --rate-limit=100; repeatable
   --resources requests.cpu=100m,requests.memory=64Mi,limits.cpu=500m,limits.memory=256Mi   any subset
   --node-selector K=V[,K=V]   schedule on labelled nodes; repeatable
+  --session-key-secret NAME   Secret (key "key") signing session persistence tokens, so sessions survive restarts and
+                        work on every replica; not printed (docs/restarts.md)
   --admin-token-secret NAME   Secret holding the admin token (default setura-gateway-admin, key token); not printed
   --no-admin-secret           do not print the admin Secret (use --admin-token-secret NAME, or create setura-gateway-admin yourself)
   --create-admin-secret       print the Secret even with --admin-token-secret
@@ -214,6 +224,7 @@ type runFlags struct {
 	bindFlagFS *flag.FlagSet
 	obs        obsFlags
 	outlier    int
+	connect    int
 	rotate     RotateOptions
 	rotateSize string
 	connHist   int
@@ -226,6 +237,7 @@ type runFlags struct {
 	allowCN    stringList
 	xfcc       bool
 	lb         string
+	delaySet   bool // --shutdown-delay was given
 }
 
 func addRunFlags(fs *flag.FlagSet, f *runFlags) {
@@ -236,6 +248,15 @@ func addRunFlags(fs *flag.FlagSet, f *runFlags) {
 	fs.StringVar(&f.opts.Pprof, "pprof", "", "serve net/http/pprof and /debug/runtime on this loopback ADDR (default off)")
 	fs.DurationVar(&f.interval, "interval", 0, "config poll interval")
 	fs.BoolVar(&f.opts.Force, "force", false, "apply configurations that have lint errors")
+	fs.Func("shutdown-delay", "keep serving, not ready, for this long after SIGTERM (default 0, 5s with --kubernetes)", func(v string) error {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 {
+			return errors.New("want a duration of 0 or more, such as 5s")
+		}
+		f.opts.ShutdownDelay, f.delaySet = d, true
+		return nil
+	})
+	fs.DurationVar(&f.opts.ShutdownTimeout, "shutdown-timeout", DefaultShutdownTimeout, "time open requests get to finish after the listeners close")
 	fs.StringVar(&f.accessLog, "access-log", "-", "access log file, - for stdout, off to disable")
 	addObsFlags(fs, &f.obs)
 	r := &f.opts.Resilience
@@ -245,6 +266,7 @@ func addRunFlags(fs *flag.FlagSet, f *runFlags) {
 	fs.BoolVar(&r.RetryHeader, "retry-header", false, "add X-Setura-Retries to responses")
 	fs.BoolVar(&r.RetryCrossBackend, "retry-cross-backend", false, "retries may move to another weighted backendRef")
 	fs.Float64Var(&r.RetryJitter, "retry-jitter", 0, "randomise retry backoff by +/- this fraction (0-1)")
+	fs.IntVar(&f.connect, "connect-retries", -1, "other endpoints to try when no connection can be made, 0 disables (default 1)")
 	fs.IntVar(&f.outlier, "outlier-failures", -1, "consecutive failures that eject an endpoint, 0 disables (default 5)")
 	fs.DurationVar(&r.OutlierBaseEject, "outlier-base-ejection", 0, "first ejection duration (default 30s)")
 	fs.DurationVar(&r.OutlierMaxEject, "outlier-max-ejection", 0, "maximum ejection duration (default 5m)")
@@ -265,7 +287,7 @@ func addRunFlags(fs *flag.FlagSet, f *runFlags) {
 	fs.IntVar(&f.opts.ShadowDiff, "shadow-diff", 0, "compare mirrored responses for PCT percent of requests (0 = only annotated mirrors)")
 	fs.StringVar(&f.opts.ShadowState, "shadow-state", "", "persist shadow results to FILE (atomic snapshots, reloaded at start)")
 	fs.StringVar(&f.opts.AdminToken, "admin-token", os.Getenv("SETURA_ADMIN_TOKEN"), "bearer token for the admin endpoint")
-	fs.BoolVar(&f.opts.AdminOpenReady, "admin-open-ready", false, "leave /ready open without the admin token")
+	fs.BoolVar(&f.opts.AdminOpenReady, "admin-open-ready", false, "leave /ready and /live open without the admin token")
 	fs.BoolVar(&f.opts.OCSPStaple, "ocsp-staple", false, "staple OCSP responses to listener certificates")
 	addCertFlags(fs, &f.cert)
 	addLimitFlags(fs, &f.limits)
@@ -309,6 +331,9 @@ func (f *runFlags) finish(stdout, stderr io.Writer, lint func([]byte) (bool, str
 	if f.opts.ShadowDiff < 0 || f.opts.ShadowDiff > 100 {
 		return nil, fmt.Errorf("--shadow-diff %d: want 0-100", f.opts.ShadowDiff)
 	}
+	if f.opts.ShutdownTimeout <= 0 {
+		return nil, fmt.Errorf("--shutdown-timeout %s: want a positive duration", f.opts.ShutdownTimeout)
+	}
 	switch {
 	case f.outlier < 0: // unset
 		f.opts.Resilience.OutlierFailures = 0
@@ -316,6 +341,16 @@ func (f *runFlags) finish(stdout, stderr io.Writer, lint func([]byte) (bool, str
 		f.opts.Resilience.OutlierFailures = -1
 	default:
 		f.opts.Resilience.OutlierFailures = f.outlier
+	}
+	switch {
+	case f.connect < -1 || f.connect > maxConnectRetries:
+		return nil, fmt.Errorf("--connect-retries %d: want 0-%d", f.connect, maxConnectRetries)
+	case f.connect == -1: // unset
+		f.opts.Resilience.ConnectRetries = 0
+	case f.connect == 0:
+		f.opts.Resilience.ConnectRetries = -1
+	default:
+		f.opts.Resilience.ConnectRetries = f.connect
 	}
 	if b := f.opts.Resilience.RetryBudgetPercent; b != 0 && (b < 1 || b > 100) {
 		return nil, fmt.Errorf("--retry-budget %d: want 1-100", b)
@@ -475,7 +510,8 @@ func Main(args []string, stdout, stderr io.Writer, lint func([]byte) (bool, stri
 			return fail(err)
 		}
 		defer closeLog()
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		rf.defaultShutdown(*kube)
+		ctx, stop := shutdownContext()
 		defer stop()
 		var src Source
 		interval := rf.interval
@@ -517,7 +553,7 @@ func Main(args []string, stdout, stderr io.Writer, lint func([]byte) (bool, stri
 			return fail(err)
 		}
 		defer closeLog()
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ctx, stop := shutdownContext()
 		defer stop()
 		if err := up(ctx, pos[0], rf.opts, rf.interval, stdout, stderr, &rf); err != nil {
 			return fail(err)
@@ -530,7 +566,23 @@ func Main(args []string, stdout, stderr io.Writer, lint func([]byte) (bool, stri
 		fs.StringVar(&io.Namespace, "namespace", "setura-system", "namespace for the controller")
 		fs.StringVar(&io.Image, "image", "", "container image (default ghcr.io/zyvorai/zyvor-setura-gateway:VERSION)")
 		fs.StringVar(&io.ClassName, "class", "setura", "GatewayClass name")
-		fs.IntVar(&io.Replicas, "replicas", 1, "controller replicas")
+		fs.IntVar(&io.Replicas, "replicas", 1, "controller replicas (2 or more also prints a PodDisruptionBudget and spreads them over nodes)")
+		fs.Func("shutdown-delay", "the controller's --shutdown-delay (default 10s); sets terminationGracePeriodSeconds with --shutdown-timeout", func(v string) error {
+			d, err := time.ParseDuration(v)
+			if err != nil || d < 0 {
+				return errors.New("want a duration of 0 or more, such as 15s")
+			}
+			io.ShutdownDelay = &d
+			return nil
+		})
+		fs.Func("shutdown-timeout", "the controller's --shutdown-timeout (default 30s)", func(v string) error {
+			d, err := time.ParseDuration(v)
+			if err != nil || d <= 0 {
+				return errors.New("want a positive duration, such as 1m")
+			}
+			io.ShutdownTimeout = d
+			return nil
+		})
 		fs.BoolVar(&io.ExposePorts, "expose-gateway-ports", false, "run the controller with --expose-gateway-ports and grant it patch on its own Service")
 		fs.BoolVar(&io.EnvoyCompat, "envoy-compat", false, "run the controller with --envoy-compat and grant it read and status access to the Envoy Gateway policy CRDs (docs/envoy-compat.md)")
 		fs.BoolVar(&io.WithMonitoring, "with-monitoring", false, "also print an admin Service port, ServiceMonitor, PrometheusRule alerts and the Grafana dashboard ConfigMap")
@@ -562,6 +614,7 @@ func Main(args []string, stdout, stderr io.Writer, lint func([]byte) (bool, stri
 			return err
 		})
 		fs.StringVar(&io.AdminTokenSecret, "admin-token-secret", "", "use this existing Secret (key token) for the admin token instead of printing one; re-applying then never rotates it")
+		fs.StringVar(&io.SessionKeySecret, "session-key-secret", "", "read the session persistence signing key from this existing Secret (key \"key\"), shared by all replicas and kept across restarts; not printed")
 		noAdmin := fs.Bool("no-admin-secret", false, "do not print the admin token Secret; create "+DefaultAdminSecret+" yourself (re-applying then never rotates the token)")
 		fs.BoolVar(&io.CreateAdminSecret, "create-admin-secret", false, "print the admin token Secret even with --admin-token-secret (printed by default unless one of the two options above is given)")
 		fs.BoolVar(&io.CRDs, "crds", false, "print the command that installs the Gateway API CRDs first")
@@ -592,6 +645,24 @@ func Main(args []string, stdout, stderr io.Writer, lint func([]byte) (bool, stri
 	}
 	fmt.Fprint(stderr, usage)
 	return 2
+}
+
+// defaultShutdown delays the shutdown of an in-cluster gateway unless
+// --shutdown-delay says otherwise: endpoint removal takes a moment to reach
+// kube-proxy.
+func (f *runFlags) defaultShutdown(kubernetes bool) {
+	if kubernetes && !f.delaySet {
+		f.opts.ShutdownDelay = DefaultKubeShutdownDelay
+	}
+}
+
+// shutdownContext ends on the first SIGINT or SIGTERM, which starts the
+// graceful shutdown. The signals then act as usual again, so a second one ends
+// the process at once.
+func shutdownContext() (context.Context, context.CancelFunc) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	context.AfterFunc(ctx, stop)
+	return ctx, stop
 }
 
 // parseInterleaved lets flags and positionals mix, like the rest of Setura.

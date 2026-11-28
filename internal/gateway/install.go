@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // DefaultImage is the controller image used by Install when none is given.
@@ -36,12 +37,52 @@ type InstallOptions struct {
 	CRDs                  bool   // print the exact command that installs the Gateway API CRDs
 	GatewayAPIVersion     string // for CRDs (default GatewayAPIVersion)
 	GatewayAPIChannel     string // standard (default) or experimental
+	// ShutdownDelay and ShutdownTimeout are the controller's flags of the same
+	// name (nil: 10s; 0: 30s). The pod's grace period is derived from them.
+	ShutdownDelay   *time.Duration
+	ShutdownTimeout time.Duration
+	// SessionKeySecret names a Secret (key "key") every replica reads the session
+	// persistence signing key from. It is never printed.
+	SessionKeySecret string
 
 	adminToken string // tests: fixed token for golden output
 }
 
+// Shutdown settings of the printed manifests: the delay covers endpoint removal
+// reaching kube-proxy and most load balancers, the timeout long requests. The
+// grace period adds a margin, so that the kubelet never kills a draining pod.
+const (
+	installShutdownDelay   = 10 * time.Second
+	installShutdownTimeout = 30 * time.Second
+	shutdownGraceMargin    = 10 * time.Second
+	readinessPeriod        = 2 * time.Second
+)
+
+// readinessFailures is the readiness probe's failureThreshold. A stopping pod
+// answers /ready with 503 at once, but Kubernetes must go on counting it as
+// "serving" for the whole delay: while it is the only endpoint, as when the pod
+// of a single replica is deleted, kube-proxy sends traffic to a terminating
+// endpoint only as long as that is serving.
+func readinessFailures(delay time.Duration) int {
+	return max(3, int((delay+readinessPeriod-1)/readinessPeriod)+1)
+}
+
+func (o InstallOptions) shutdown() (delay, timeout time.Duration, graceSeconds int) {
+	delay, timeout = installShutdownDelay, installShutdownTimeout
+	if o.ShutdownDelay != nil {
+		delay = *o.ShutdownDelay
+	}
+	if o.ShutdownTimeout > 0 {
+		timeout = o.ShutdownTimeout
+	}
+	return delay, timeout, int((delay + timeout + shutdownGraceMargin + time.Second - 1) / time.Second)
+}
+
 // AdminSecretKey is the key of the admin token inside its Secret.
 const AdminSecretKey = "token"
+
+// SessionSecretKey is the data key of the --session-key-secret Secret.
+const SessionSecretKey = "key"
 
 // DefaultAdminSecret is the Secret the controller reads its admin token from
 // unless --admin-token-secret names another one.
@@ -162,6 +203,8 @@ STRATEGY  selector:
       labels: {app.kubernetes.io/name: setura-gateway}
     spec:
       serviceAccountName: setura-gateway
+      # --shutdown-delay plus --shutdown-timeout, and a margin (docs/restarts.md).
+      terminationGracePeriodSeconds: GRACE_SECONDS
 POD_SPEC_EXTRA      securityContext:
         runAsNonRoot: true
         seccompProfile: {type: RuntimeDefault}
@@ -175,8 +218,10 @@ POD_SPEC_EXTRA      securityContext:
             - --bind=0.0.0.0
             - --port-offset=8000   # 80 -> 8080, 443 -> 8443 without root
             - --admin=0.0.0.0:19000
-            - --admin-open-ready   # kubelet probes read /ready; every other admin path needs the token
+            - --admin-open-ready   # kubelet probes read /ready and /live; every other admin path needs the token
             - --leader-elect       # one replica writes status, all serve traffic
+            - --shutdown-delay=SHUTDOWN_DELAY     # keep serving, not ready, while endpoint removal propagates
+            - --shutdown-timeout=SHUTDOWN_TIMEOUT   # then give open requests this long to finish
 EXPOSE_ARG          securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
@@ -188,17 +233,19 @@ EXPOSE_ARG          securityContext:
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             - name: POD_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
-          ports:
+SESSION_ENV          ports:
             - {name: http, containerPort: 8080}
             - {name: https, containerPort: 8443}
             - {name: admin, containerPort: 19000}
 EXTRA_CONTAINER_PORTS          readinessProbe:
             httpGet: {path: /ready, port: admin}
+            periodSeconds: 2
+            failureThreshold: READY_FAILURES   # longer than --shutdown-delay, see docs/restarts.md
           livenessProbe:
-            httpGet: {path: /ready, port: admin}
+            httpGet: {path: /live, port: admin}   # stays up while the gateway drains
             initialDelaySeconds: 10
 RESOURCES---
-apiVersion: v1
+PDB_DOCapiVersion: v1
 kind: Service
 metadata:
   name: setura-gateway
@@ -229,7 +276,9 @@ SERVICE_SPEC`
 `
 		exposeArg += "            - --envoy-compat       # translate Envoy Gateway policies (docs/envoy-compat.md)\n"
 	}
-	r := strings.NewReplacer("ENVOY_RULES", envoyRules, "EXPOSE_RULES", exposeRules, "EXPOSE_ARG", exposeArg+extraArgs(o.Args),
+	delay, timeout, grace := o.shutdown()
+	r := strings.NewReplacer("GRACE_SECONDS", fmt.Sprint(grace), "READY_FAILURES", fmt.Sprint(readinessFailures(delay)), "SHUTDOWN_DELAY", delay.String(), "SHUTDOWN_TIMEOUT", timeout.String(),
+		"PDB_DOC", disruptionBudget(o), "SESSION_ENV", sessionKeyEnv(o), "ENVOY_RULES", envoyRules, "EXPOSE_RULES", exposeRules, "EXPOSE_ARG", exposeArg+extraArgs(o.Args),
 		"HEADER_NOTES", installHeader(o), "SECRET_DOC", adminSecretDoc(o), "STRATEGY", installStrategy(o),
 		"POD_SPEC_EXTRA", podSpecExtra(o), "EXTRA_CONTAINER_PORTS", extraContainerPorts(o),
 		"RESOURCES", resourcesYAML(o.Resources), "SERVICE_SPEC", serviceSpec(o),
@@ -316,14 +365,47 @@ func extraArgs(args []string) string {
 	return b.String()
 }
 
-func installStrategy(o InstallOptions) string {
-	if !o.HostNetwork {
+func sessionKeyEnv(o InstallOptions) string {
+	if o.SessionKeySecret == "" {
 		return ""
 	}
-	return `  # hostNetwork: two pods cannot bind the same node port, so replace one at a time.
+	return "            - name: " + SessionKeyEnv + "   # --session-key-secret: sessions survive restarts and work on every replica\n" +
+		"              valueFrom: {secretKeyRef: {name: " + yamlScalar(o.SessionKeySecret) + ", key: " + SessionSecretKey + "}}\n"
+}
+
+func installStrategy(o InstallOptions) string {
+	if o.HostNetwork {
+		return `  # hostNetwork: two pods cannot bind the same node port, so replace one at a time.
+  # A node is without its gateway from the old pod's exit until the new one is ready.
   strategy:
     type: RollingUpdate
     rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+`
+	}
+	return `  # Start the new pod and wait until it has been ready for a moment before an old one goes.
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+`
+}
+
+// disruptionBudget keeps node drains from evicting every replica at once. With a
+// single replica a budget could only block the drain, so none is printed.
+func disruptionBudget(o InstallOptions) string {
+	if o.Replicas < 2 {
+		return ""
+	}
+	return `apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: setura-gateway
+  namespace: ` + o.Namespace + `
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: setura-gateway}
+---
 `
 }
 
@@ -331,6 +413,16 @@ func podSpecExtra(o InstallOptions) string {
 	var b strings.Builder
 	if o.HostNetwork {
 		b.WriteString("      hostNetwork: true   # --host-network: the controller binds node ports 8080, 8443 and the listener ports\n      dnsPolicy: ClusterFirstWithHostNet\n")
+	}
+	if o.Replicas > 1 {
+		b.WriteString(`      # Prefer one replica per node, so that losing a node leaves a gateway.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: setura-gateway}
+`)
 	}
 	if len(o.NodeSelector) > 0 {
 		b.WriteString("      nodeSelector:\n")
@@ -392,6 +484,9 @@ func installHeader(o InstallOptions) string {
 	}
 	if !o.CreateAdminSecret {
 		fmt.Fprintf(&b, "#\n# The admin token is read from Secret %s (key %s), which is not printed here so that\n# re-applying this document never rotates it. Create it once, right after the first apply (the pod starts when it exists):\n#   kubectl -n %s create secret generic %s --from-literal=%s=$(openssl rand -hex 24)\n# or print a Secret with --create-admin-secret.\n", o.AdminTokenSecret, AdminSecretKey, o.Namespace, o.AdminTokenSecret, AdminSecretKey)
+	}
+	if n := o.SessionKeySecret; n != "" {
+		fmt.Fprintf(&b, "#\n# Session persistence tokens are signed with the key in Secret %s (key %s), which is not\n# printed here. Create it once; the pod starts when it exists:\n#   kubectl -n %s create secret generic %s --from-literal=%s=$(openssl rand -hex 32)\n", n, SessionSecretKey, o.Namespace, n, SessionSecretKey)
 	}
 	if b.Len() > 0 {
 		b.WriteString("#\n")

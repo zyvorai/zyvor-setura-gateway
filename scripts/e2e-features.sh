@@ -23,7 +23,9 @@ SETURA=$(cd "$(dirname "$SETURA")" && pwd)/$(basename "$SETURA")
 CHECKS="weighted_split consistent_hash least_request direct_response route_ratelimit limits path_normalise
 compression cors redirect_rewrite jwt apikey_basic authorization ip_deny header_vars accesslog chaos contract
 metering ai_gateway redis_ratelimit h2c_upstream hot_reload why_replay_prcheck metrics admin_token install_manifest doctor
-jwt_algorithms traffic_shaping typo_safety chaos_plan ai_privacy split_protocols probe_inputs"
+jwt_algorithms traffic_shaping typo_safety chaos_plan ai_privacy split_protocols probe_inputs
+no_endpoints graceful_shutdown connect_retry
+shared_session_key"
 
 ONLY=(); VERBOSE=0; KEEP=0
 while [ $# -gt 0 ]; do
@@ -1283,6 +1285,71 @@ EOF
   o=$("$SETURA" certs www.shop.test:1 --domain-expiry --rdap-url "http://127.0.0.1:$GWP" --timeout 2 2>&1); rc=$?
   eq "certs --domain-expiry exits 1 for a lapsed domain" "$rc" 1
   has "the registered domain is found" "$o" "shop.test"; has "it is marked expiring" "$o" "EXPIRING"
+}
+
+# ============================================================================ 36
+check_no_endpoints() {
+  local pa; pa=$(echo_up a)
+  mksnap "$W/s.json" "[{$(pfx /idle),\"backendRefs\":[$(ref idle)]},{$(pfx /missing),\"backendRefs\":[$(ref nosuch)]},{$(pfx /split),\"backendRefs\":[$(ref a 1),$(ref idle 1)]}]" \
+    "{\"a:80\":{\"endpoints\":[\"127.0.0.1:$pa\"]},\"idle:80\":{\"endpoints\":[]}}"
+  local o rc; o=$("$SETURA" lint --snapshot "$W/s.json" 2>&1); rc=$?
+  has "an empty endpoints list in a file is a lint error" "$o" SET052
+  eq "lint exit status" "$rc" 1
+  NOLINT=1 gw "$W/s.json" --force || return
+  eq "a backend without ready endpoints answers 503" "$(code "$(G /idle)")" 503
+  eq "an unknown backend answers 500" "$(code "$(G /missing)")" 500
+  local i s=0 u=0 o; for i in $(seq 1 100); do o=$(code "$(G /split)"); [ "$o" = 200 ] && s=$((s+1)); [ "$o" = 503 ] && u=$((u+1)); done
+  between "the empty backend keeps its half of a split (200s)" "$s" 25 75
+  eq "the rest of the split is 503" "$((s+u))" 100
+}
+
+# ============================================================================ 37
+check_graceful_shutdown() {
+  local pa; pa=$(echo_up a)
+  mksnap "$W/s.json" "[{$(pfx /),\"backendRefs\":[$(ref a)]}]" "$(be a "$pa")"
+  gw "$W/s.json" --shutdown-delay 3s --shutdown-timeout 5s || return
+  eq "ready before the signal" "$(code "$(A /ready)")" 200
+  kill -TERM "$GWPID"; sleep 0.5
+  eq "/ready fails at once" "$(code "$(A /ready)")" 503
+  eq "/live stays up" "$(code "$(A /live)")" 200
+  eq "new connections are still served during the delay" "$(code "$(G /)")" 200
+  eq "and told to reconnect elsewhere" "$(hdr Connection "$(G /)")" close
+  local i; for i in $(seq 1 60); do kill -0 "$GWPID" 2>/dev/null || break; sleep 0.2; done
+  if kill -0 "$GWPID" 2>/dev/null; then fail "the gateway did not exit after the delay"; else pass "the gateway exited after the delay"; fi
+  eq "the listener is closed afterwards" "$(code "$(G /)")" 000
+  has "shutdown is logged" "$(cat "$W/gateway.log")" "drained in"
+}
+
+# ============================================================================ 38
+check_connect_retry() {
+  local pa dead; pa=$(echo_up a); dead=$(free_port)
+  mksnap "$W/s.json" "[{$(pfx /),\"backendRefs\":[$(ref a)]}]" "$(bem a "$pa" "$dead")"
+  gw "$W/s.json" --outlier-failures 0 || return
+  local i ok=0; for i in $(seq 1 20); do [ "$(code -X POST -d x "$(G /)")" = 200 ] && ok=$((ok+1)); done
+  eq "POSTs with one endpoint down all succeed" "$ok" 20
+  has "connect retries are counted" "$(H "$(A /metrics)")" 'setura_gateway_connect_retries_total{backend="e2e/a:80"}'
+  _gw P0 A0 noretry "$W/s.json" --outlier-failures 0 --connect-retries 0 || return
+  local bad=0; for i in $(seq 1 20); do [ "$(code -X POST -d x "http://127.0.0.1:$P0/")" = 502 ] && bad=$((bad+1)); done
+  ge "with --connect-retries 0 the dead endpoint shows" "$bad" 5
+}
+
+# ============================================================================ 39
+check_shared_session_key() { # a session cookie from one replica is honoured by another that holds the same key
+  local pa pb; pa=$(echo_up a); pb=$(echo_up b)
+  mksnap "$W/s.json" "[{$(pfx /),\"sessionPersistence\":{\"sessionName\":\"sid\"},\"backendRefs\":[$(ref a 1),$(ref b 1)]}]" "$(be a "$pa" b "$pb")"
+  local key; key=$(openssl rand -hex 32)
+  SETURA_GATEWAY_SESSION_KEY=$key gw "$W/s.json" || return
+  local first=$GWP
+  SETURA_GATEWAY_SESSION_KEY=$key _gw P2 A2 replica "$W/s.json" || return
+  SETURA_GATEWAY_SESSION_KEY=$(openssl rand -hex 32) _gw P3 A3 other "$W/s.json" || return
+  local cookie who i same=0 moved=0
+  cookie=$(hdr Set-Cookie "http://127.0.0.1:$first/" | cut -d';' -f1)
+  has "a session cookie is issued" "$cookie" "sid="
+  who=$(H -b "$cookie" "http://127.0.0.1:$first/")
+  for i in $(seq 1 20); do [ "$(H -b "$cookie" "http://127.0.0.1:$P2/")" = "$who" ] && same=$((same+1)); done
+  eq "the replica with the same key keeps the client on its backend" "$same" 20
+  for i in $(seq 1 20); do [ "$(H -b "$cookie" "http://127.0.0.1:$P3/")" = "$who" ] || moved=$((moved+1)); done
+  ge "a gateway with another key ignores the cookie" "$moved" 1
 }
 
 # ============================================================================ runner

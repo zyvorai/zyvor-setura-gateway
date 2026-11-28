@@ -4,6 +4,10 @@
 
 ### Added
 
+- **Backends without endpoints are visible.** Metric `setura_gateway_backend_endpoints{backend}` and the alert `SeturaGatewayBackendNoEndpoints` (no ready endpoint for 5 minutes), in `gateway install --with-monitoring` and the chart, with a runbook section.
+- **A shared session persistence key in a cluster.** `gateway install --session-key-secret NAME` (chart: `sessionKeySecret`) gives every replica the signing key from an existing Secret, so sessions survive rollouts and work on any replica. Without one, a route with session persistence now says so in its `Accepted` condition and in `setura why`, and a key under 32 bytes is logged.
+- **Connect retries.** A request of a rule without a `retry` block that cannot even connect to an endpoint (nothing was sent) now moves to another endpoint of the backend, for HTTPRoute and GRPCRoute: `--connect-retries` (default 1, 0 to 5; `resilience.connectRetries`), metric `setura_gateway_connect_retries_total`. This removes most of the 502s of a backend rollout.
+- **Graceful shutdown and lossless rollouts.** On `SIGTERM` the gateway fails `/ready` at once, gives up the status Lease, keeps accepting and serving for `--shutdown-delay` (asking clients to reconnect with `Connection: close` or `GOAWAY`), then closes the listeners and gives open requests, upgraded and TCP connections `--shutdown-timeout` to finish. New admin path `/live`. `gateway install` and the Helm chart now surge one pod before removing one (`maxUnavailable: 0`), set `minReadySeconds`, `terminationGracePeriodSeconds`, faster readiness probes and a liveness probe on `/live`, and with two or more replicas print a `PodDisruptionBudget` and spread the pods over nodes. New install options `--shutdown-delay` and `--shutdown-timeout`. A hard kill still drops requests; see `docs/restarts.md`.
 - **JSON, regex and header assertions.** `explain --json-path "$.a.b[0]=VALUE"` (values: exact, `*`, `!=`, `>`, `>=`, `<`, `<=`, `~regex`), `--body-matches REGEX`, and header values `~REGEX` and `!` (absent); the same as `json`, `body_matches` and `headers` keys in `check` and `watch` files.
 - **`check --retries N --retry-interval D`** and per-case `retries` and `retry_interval_ms`: a failed case is probed again, and `attempts` is reported when it was.
 - **`certs` list mode.** Several `HOST:PORT` arguments or `--file FILE` print one table sorted by soonest expiry, with `--json`.
@@ -16,8 +20,14 @@
 - **`watch --alert-after` and `--alert-recover-after`.** Alert only after N consecutive failed or passed probes.
 - **`setura echo` speaks gRPC.** It also accepts cleartext HTTP/2 and answers any unary call with status OK and its identity.
 
+### Behaviour changes
+
+- A failed connection to one of several endpoints is retried on another by default (it used to be a 502). `--connect-retries 0` restores the old behaviour.
+- A gateway in `--kubernetes` mode now takes about 5 seconds (the delay) to exit after `SIGTERM`, 10 with the new manifests. Open requests get 20 seconds instead of 5 in every mode. A second signal exits at once. Apply the new manifests together with the new image: older images do not know the new flags.
+
 ### Fixed
 
+- **A Service without ready endpoints answers 503, not 500, and its reference resolves.** A backendRef to a Service whose pods are none or all unready was reported as `ResolvedRefs=False` with reason `BackendNotFound`. It is now `ResolvedRefs=True`, and its share of the requests gets 503 (gRPC: `UNAVAILABLE`; TCP and TLS: the connection is closed; UDP: datagrams are dropped), as the Gateway API recommends. A missing Service or port, an unknown kind and a missing ReferenceGrant are unchanged: `ResolvedRefs=False` and 500. `setura why` shows the backend as `no-endpoints`, and `replay` and `pr-check` predict the 503. An empty `endpoints` list in a snapshot file is still a lint error (`SET052`), and a Setura `Backend` without endpoints is still refused. An `ExternalAuth` service without ready endpoints denies the request with 403, like any authorization service that cannot be reached (it answered 500).
 - **A certificate rotation caught half way no longer closes the listener.** In file mode a poll between the write of the certificate and of the key found no usable pair and stopped serving the port until the next poll. A pair that was being served and changed moments ago is now waited for (the reload is reported as failed and the old certificate keeps serving); files that still do not match after 2 seconds are applied as before.
 - **Flaky circuit breaker test.** It now waits for each state change, which the gateway records just after the client has the answer.
 - **`make e2e` on Linux.** The compression check passed an empty suffix that GNU gzip refuses; the fake-Redis check failed on a busy host because its bash server missed the 250 ms deadline; the `nc` capture backend now waits until it is listening and reads only the capture made for the request, once its headers are complete.

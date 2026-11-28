@@ -55,11 +55,11 @@ func adminAuthed(r *http.Request, token string) bool {
 	return false
 }
 
-// adminGuard wraps the admin handler. openReady leaves /ready reachable
-// without the token (for kubelet probes).
+// adminGuard wraps the admin handler. openReady leaves the probe paths /ready
+// and /live reachable without the token (for kubelet probes).
 func adminGuard(next http.Handler, token string, openReady bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if openReady && r.URL.Path == "/ready" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		if openReady && (r.URL.Path == "/ready" || r.URL.Path == "/live") && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -299,6 +299,12 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request, port int) {
 		plain(rec, http.StatusInternalServerError, "no valid backend for this route")
 		return
 	}
+	if ref.B.empty() {
+		st.backend, st.weight, st.errMsg = ref.B.Key, ref.Weight, noReadyEndpoints
+		st.markRoute()
+		plain(rec, http.StatusServiceUnavailable, "no ready endpoints for this backend")
+		return
+	}
 	lq := s.lbFor(rule, r, pg.TLS)
 	if ep == nil {
 		ep = ref.B.chooseFor(s.res.now(), nil, lq)

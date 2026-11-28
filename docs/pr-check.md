@@ -44,7 +44,7 @@ under base and head):
 | `route` | yes | Served by a different route (a route that stops matching counts as no route). |
 | `backend` | yes | Both serve it from backends, but not the same set. |
 | `to404` | yes | Would turn into 404: no listener serves the host or no route matches. |
-| `to500` | yes | Would turn into 500: the route matches but has no usable backend. |
+| `to500` | yes | Would turn into 500 or 503: the route matches but has no usable backend (503 when the backend exists and has no ready endpoint). |
 | `served` | yes | Was 404 or 500 and is now served. |
 | `redirect` | yes | A redirect added, removed, or with another status or target. |
 | `rewrite` | yes | The URL rewrite (host, path) applied to the request differs; the example shows `path /v1/x -> /v2/x`. |

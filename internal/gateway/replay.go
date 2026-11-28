@@ -15,7 +15,7 @@ const (
 	OutcomeDirect     = "direct-response" // the rule answers with a fixed status
 	OutcomeNoListener = "no-listener"     // 404: no listener serves the host
 	OutcomeNoRoute    = "no-route"        // 404: listener found, no route matched
-	OutcomeNoBackend  = "no-backend"      // 500: route matched, no valid backend
+	OutcomeNoBackend  = "no-backend"      // 500 or 503: route matched, no valid backend or no ready endpoint
 	NoBackendKey      = "(no backend)"    // pseudo backend for the unresolvable share
 )
 
@@ -184,12 +184,12 @@ func (t *Table) Resolve(spec ReqSpec) Decision {
 		d.Outcome, d.Status = OutcomeDirect, rule.Direct.Status
 		return d
 	}
-	d.Status = http.StatusInternalServerError
+	d.Status = noBackendStatus(rule.Refs)
 	d.Outcome = OutcomeNoBackend
 	total, valid := 0, 0
 	for _, c := range rule.Refs {
 		total += c.Weight
-		if c.B != nil {
+		if c.B != nil && !c.B.empty() {
 			valid += c.Weight
 		}
 	}
@@ -214,6 +214,17 @@ func (t *Table) Resolve(spec ReqSpec) Decision {
 		d.Outcome, d.Status = OutcomeRouted, http.StatusOK
 	}
 	return d
+}
+
+// noBackendStatus is what a rule with nothing to send to answers: 503 when a
+// backendRef resolves but has no ready endpoint, else 500.
+func noBackendStatus(refs []*CRef) int {
+	for _, c := range refs {
+		if c.Weight > 0 && c.B != nil && c.B.empty() {
+			return http.StatusServiceUnavailable
+		}
+	}
+	return http.StatusInternalServerError
 }
 
 // selectReplay is selectEntry for requests with unknown headers. It returns

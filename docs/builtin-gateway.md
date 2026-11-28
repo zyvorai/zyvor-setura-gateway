@@ -21,7 +21,7 @@ setura explain http://orders.mactra.test:8080/checkout --address 127.0.0.1 --bac
 | `gateway run --config FILE` | Serve a snapshot file; reload it when it changes. |
 | `gateway run --kubernetes` | In-cluster controller and data plane. |
 | `gateway up FILE` | Local demo: starts in-process demo backends on loopback for every loopback endpoint nothing listens on, serves FILE, prints a ready-made `explain` command. |
-| `gateway install` | Prints (never applies) Namespace, ServiceAccount, ClusterRole/Binding, GatewayClass, Deployment and Service YAML. Flags: `--namespace`, `--image`, `--class`, `--replicas`. |
+| `gateway install` | Prints (never applies) Namespace, ServiceAccount, ClusterRole/Binding, GatewayClass, Deployment and Service YAML. Flags: `--namespace`, `--image`, `--class`, `--replicas` and more ([install options](install-options.md)). |
 
 Flags for `run` and `up`: `--bind ADDR` (default `127.0.0.1`), `--port-map A=B[,..]`
 (serve spec port A on port B; 0 means any free port), `--port-offset N` (added to spec
@@ -33,6 +33,9 @@ loopback) with `--admin-open-ready`, `--ocsp-staple`,
 `--access-log-gzip`; SIGHUP rotates). Resilience, observability and traffic-protection flags
 are in [resilience](resilience.md) and [observability](observability.md), and `gateway help`
 lists them all; a `resilience` block in the config file sets the resilience ones (flags win).
+`--shutdown-delay` and `--shutdown-timeout` control the graceful shutdown
+([restarts](restarts.md)). The admin endpoint answers `/ready` (503 until a configuration
+is applied, and again while shutting down) and `/live` (200 while the process runs).
 Kubernetes mode adds `--kube-api`,
 `--kube-token-file` and `--kube-ca-file` (defaults are the in-cluster service account).
 Exit codes follow Setura: 0 ok, 2 usage or setup failure (including a refused first
@@ -119,9 +122,22 @@ hostnames inherits the listener's.
 ### Backends and weights
 
 `weight` defaults to 1; 0 means never. Selection is weighted random over every
-backendRef, valid or not, so a share equal to the unresolved refs' weights gets a 500 as
-the spec requires. A rule with no valid backend, or with no backendRefs and no redirect,
-returns 500; no match returns 404.
+backendRef, so each ref that cannot be served keeps its share of the traffic, as the spec
+requires:
+
+| backendRef | `ResolvedRefs` | HTTP | gRPC | TCP, TLS | UDP |
+| --- | --- | --- | --- | --- | --- |
+| Does not resolve: no such Service or port (`BackendNotFound`), unknown kind (`InvalidKind`), missing ReferenceGrant (`RefNotPermitted`) | `False` with that reason | 500 | `UNAVAILABLE` | connection closed | datagrams dropped |
+| Resolves, but there is no ready endpoint (pods scaled to zero or all unready) | `True` | 503 | `UNAVAILABLE` | connection closed | datagrams dropped |
+
+A rule with no backendRefs and no redirect returns 500; no match returns 404. Endpoints that
+exist but fail health checks or are ejected are different: their share moves to the other
+backendRefs while one of them can take it (see [resilience](resilience.md)).
+
+In a snapshot file an empty `endpoints` list is a lint error (`SET052`), so the file is
+refused; with `--force` it is served as a backend without ready endpoints. A Setura
+`Backend` (external backend) without endpoints is a declaration mistake and stays
+`BackendNotFound`.
 
 ## Gateway API support
 
@@ -209,7 +225,8 @@ converged cluster sees no writes and drift is repaired on the next event or resy
   `InvalidCertificateRef`, `InvalidRouteKinds` (an `allowedRoutes.kinds` entry the protocol
   cannot carry), `InvalidKind` and `BackendNotFound` on routes; `supportedKinds` is per
   listener; `observedGeneration` follows `metadata.generation`; a backendRef that does not
-  resolve gets a 500 in proportion to its weight.
+  resolve gets a 500, and one without ready endpoints a 503, in proportion to its weight
+  (see [Backends and weights](#backends-and-weights)).
 
 `setura gateway install` prints the manifests (ClusterRole with `watch`, a namespaced Role
 for Leases, optional Service patch); this tool never applies them. The default
@@ -255,8 +272,8 @@ without touching what the client sees: see [shadow.md](shadow.md), the
 * A BackendTLSPolicy turns plain `host:port` endpoints into https ones. One backend (Service
   port) has one TLS identity: the Gateway client certificate and policy of the first route
   that resolves it. Session persistence tokens are signed with a per-process key unless
-  `SETURA_GATEWAY_SESSION_KEY` is set, so they do not survive a restart or move between
-  replicas by default. TCPRoute and UDPRoute have nothing to match on: a listener sends all
+  `SETURA_GATEWAY_SESSION_KEY` is set (`gateway install --session-key-secret`), so by default
+  they do not survive a restart or move between replicas. TCPRoute and UDPRoute have nothing to match on: a listener sends all
   traffic to the oldest attached route's first rule with a backend. UDP is not retried, not
   health checked and not rate limited; UDP has no PROXY protocol (TCP does, see above).
 * ListenerSet listeners follow the Gateway's rules for conflicts (the Gateway's own listeners

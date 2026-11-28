@@ -131,6 +131,15 @@ func (o InstallOptions) Validate() error {
 		if !strings.HasPrefix(a, "-") || strings.ContainsAny(a, "\n\r") {
 			return fmt.Errorf("--arg %q: want one controller flag per --arg, such as --arg --rate-limit=100", a)
 		}
+		if name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "="); name == "shutdown-delay" || name == "shutdown-timeout" {
+			return fmt.Errorf("--arg %q: use the install option --%s, which also sets terminationGracePeriodSeconds", a, name)
+		}
+	}
+	if o.ShutdownDelay != nil && *o.ShutdownDelay < 0 {
+		return fmt.Errorf("--shutdown-delay %s must not be negative", *o.ShutdownDelay)
+	}
+	if o.ShutdownTimeout < 0 {
+		return fmt.Errorf("--shutdown-timeout %s must be positive", o.ShutdownTimeout)
 	}
 	for k, v := range o.Resources {
 		if !quantityRe.MatchString(v) {
@@ -149,8 +158,12 @@ func (o InstallOptions) Validate() error {
 	default:
 		return fmt.Errorf("--gateway-api-channel %q: want standard or experimental", o.GatewayAPIChannel)
 	}
-	if o.AdminTokenSecret != "" && !regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`).MatchString(o.AdminTokenSecret) {
+	secretName := regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+	if o.AdminTokenSecret != "" && !secretName.MatchString(o.AdminTokenSecret) {
 		return fmt.Errorf("--admin-token-secret %q is not a valid Secret name", o.AdminTokenSecret)
+	}
+	if o.SessionKeySecret != "" && !secretName.MatchString(o.SessionKeySecret) {
+		return fmt.Errorf("--session-key-secret %q is not a valid Secret name", o.SessionKeySecret)
 	}
 	if o.Replicas < 0 {
 		return fmt.Errorf("--replicas must not be negative")

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite golden files")
@@ -35,7 +36,7 @@ func fullInstall() InstallOptions {
 		Args:             []string{"--rate-limit=100", "--rate-key=header:X-Api-Key"},
 		Resources:        map[string]string{"requests.cpu": "100m", "requests.memory": "64Mi", "limits.cpu": "1", "limits.memory": "256Mi"},
 		NodeSelector:     map[string]string{"node-role.kubernetes.io/edge": "true", "disk": "ssd"},
-		AdminTokenSecret: "edge-admin", CreateAdminSecret: true, CRDs: true, GatewayAPIVersion: "v1.7.0",
+		AdminTokenSecret: "edge-admin", CreateAdminSecret: true, SessionKeySecret: "edge-session", CRDs: true, GatewayAPIVersion: "v1.7.0",
 		adminToken: "0123456789abcdef",
 	}
 }
@@ -98,12 +99,66 @@ func TestInstallValuesCannotBreakTheTemplate(t *testing.T) {
 	}
 }
 
+func durp(d time.Duration) *time.Duration { return &d }
+
+// A stopping pod must not be killed before it has drained, and the old pod must
+// not go before the new one is ready.
+func TestInstallRolloutSettings(t *testing.T) {
+	for name, tc := range map[string]struct {
+		o    InstallOptions
+		want []string
+		not  []string
+	}{
+		"defaults": {InstallOptions{},
+			[]string{"rollingUpdate: {maxSurge: 1, maxUnavailable: 0}", "minReadySeconds: 5", "terminationGracePeriodSeconds: 50",
+				"--shutdown-delay=10s ", "--shutdown-timeout=30s ", "{path: /live, port: admin}", "periodSeconds: 2", "failureThreshold: 6 "},
+			[]string{"PodDisruptionBudget", "topologySpreadConstraints"}},
+		"two replicas, own times": {InstallOptions{Replicas: 2, ShutdownDelay: durp(0), ShutdownTimeout: 90500 * time.Millisecond},
+			[]string{"terminationGracePeriodSeconds: 101", "--shutdown-delay=0s ", "--shutdown-timeout=1m30.5s ", "kind: PodDisruptionBudget",
+				"  maxUnavailable: 1\n", "topologyKey: kubernetes.io/hostname", "failureThreshold: 3 "}, nil},
+		"host network": {InstallOptions{HostNetwork: true},
+			[]string{"rollingUpdate: {maxSurge: 0, maxUnavailable: 1}"}, []string{"maxSurge: 1", "minReadySeconds"}},
+	} {
+		y := Install(tc.o)
+		for _, w := range tc.want {
+			if !strings.Contains(y, w) {
+				t.Errorf("%s: missing %q", name, w)
+			}
+		}
+		for _, n := range tc.not {
+			if strings.Contains(y, n) {
+				t.Errorf("%s: has %q", name, n)
+			}
+		}
+	}
+}
+
+func TestInstallSessionKeySecret(t *testing.T) {
+	plain := Install(InstallOptions{})
+	if strings.Contains(plain, SessionKeyEnv) {
+		t.Error("no session key env without the option")
+	}
+	y := Install(InstallOptions{SessionKeySecret: "setura-session", Replicas: 2})
+	for _, want := range []string{"            - name: " + SessionKeyEnv, "valueFrom: {secretKeyRef: {name: setura-session, key: key}}",
+		"kubectl -n setura-system create secret generic setura-session --from-literal=key=$(openssl rand -hex 32)"} {
+		if !strings.Contains(y, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(y, "kind: Secret") {
+		t.Error("the session key Secret must never be printed")
+	}
+}
+
 func TestInstallValidate(t *testing.T) {
 	for name, tc := range map[string]struct {
 		o    InstallOptions
 		want string // "" = valid
 	}{
 		"ok":               {InstallOptions{ServiceType: "LoadBalancer", ExternalTrafficPolicy: "Cluster"}, ""},
+		"bad session":      {InstallOptions{SessionKeySecret: "Bad_Name"}, "--session-key-secret"},
+		"negative delay":   {InstallOptions{ShutdownDelay: durp(-time.Second)}, "--shutdown-delay"},
+		"shutdown in arg":  {InstallOptions{Args: []string{"--shutdown-timeout=5m"}}, "terminationGracePeriodSeconds"},
 		"bad type":         {InstallOptions{ServiceType: "Headless"}, "--service-type"},
 		"policy on ip":     {InstallOptions{ExternalTrafficPolicy: "Local"}, "--external-traffic-policy needs"},
 		"bad policy":       {InstallOptions{ServiceType: "NodePort", ExternalTrafficPolicy: "x"}, "Local or Cluster"},

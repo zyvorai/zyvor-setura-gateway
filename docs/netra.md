@@ -94,7 +94,9 @@ the families that are always on even before the first sample.
 | `setura_gateway_retries_denied_total` | counter | `backend` |
 | `setura_gateway_retries_cross_backend_total` | counter | `backend` |
 | `setura_gateway_retry_per_try_timeouts_total` | counter | `backend` |
+| `setura_gateway_connect_retries_total` | counter | `backend` |
 | `setura_gateway_ejections_total` | counter | `backend` |
+| `setura_gateway_backend_endpoints` | gauge | `backend` |
 | `setura_gateway_endpoint_healthy` | gauge | `backend`, `endpoint` |
 | `setura_gateway_endpoint_ejected` | gauge | `backend`, `endpoint` |
 | `setura_gateway_circuit_state` | gauge | `backend` |

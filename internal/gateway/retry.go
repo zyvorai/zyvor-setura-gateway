@@ -186,6 +186,101 @@ func isConnectError(err error) bool {
 	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
+// maxConnectRetries bounds --connect-retries: every one may cost a dial timeout.
+const maxConnectRetries = 5
+
+// unsentBody keeps a request body usable after an attempt that never connected.
+// The transport closes the body of a failed attempt, so a Close that comes
+// before any Read is held back (the server closes the original). Once reading
+// has begun Close is passed on at once: it is how the transport stops its body
+// writer when the upstream ends the exchange early.
+type unsentBody struct {
+	rc io.ReadCloser
+
+	mu           sync.Mutex
+	read, closed bool
+}
+
+func (b *unsentBody) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	if b.closed { // closed before the first Read of this attempt
+		b.mu.Unlock()
+		return 0, http.ErrBodyReadAfterClose
+	}
+	b.read = true
+	b.mu.Unlock()
+	return b.rc.Read(p)
+}
+
+func (b *unsentBody) Close() error {
+	b.mu.Lock()
+	read := b.read
+	b.closed = !read
+	b.mu.Unlock()
+	if read {
+		return b.rc.Close()
+	}
+	return nil
+}
+
+// consumed reports whether anything may have been taken from the body.
+func (b *unsentBody) consumed() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.read
+}
+
+// reopen readies an unread body for the next attempt.
+func (b *unsentBody) reopen() {
+	b.mu.Lock()
+	b.closed = false
+	b.mu.Unlock()
+}
+
+// connectRetry moves a request to another endpoint of the same backend when no
+// connection could be made. Nothing was sent then, so any method is safe, and
+// a pod that left before the gateway heard of it costs no error.
+type connectRetry struct {
+	left int
+	body *unsentBody // nil when the request has no body
+}
+
+// newConnectRetry prepares req for connect retries against b. enabled is false
+// for rules with their own retry policy, which already covers connect errors.
+func (rs *resilience) newConnectRetry(b *Backend, req *http.Request, enabled bool) connectRetry {
+	c := connectRetry{}
+	if enabled && len(b.Eps) > 1 {
+		c.left = max(rs.opt().ConnectRetries, 0)
+	}
+	if c.left > 0 && req.Body != nil && req.Body != http.NoBody {
+		c.body = &unsentBody{rc: req.Body}
+	}
+	return c
+}
+
+// apply puts the guarded body on an attempt.
+func (c *connectRetry) apply(out *http.Request) {
+	if c.body != nil {
+		c.body.reopen()
+		out.Body = c.body
+	}
+}
+
+// next returns the endpoint to try after err, or nil when err is not a connect
+// error, nothing else is left to try or the budget of this request is spent.
+func (c *connectRetry) next(rs *resilience, b *Backend, err error, tried map[*Endpoint]bool, lq *lbReq) *Endpoint {
+	if c.left <= 0 || !isConnectError(err) || (c.body != nil && c.body.consumed()) {
+		return nil
+	}
+	ep := b.chooseFor(rs.now(), tried, lq)
+	if ep == nil || tried[ep] {
+		return nil
+	}
+	c.left--
+	rs.bump(rs.connectRetries, b.Key)
+	return ep
+}
+
 // resTransport is the RoundTripper the proxy uses for every request. It
 // observes outcomes for outlier ejection and circuit breaking and, when the
 // rule has a retry block, retries failed attempts on another endpoint (or,
@@ -289,11 +384,16 @@ func (t *resTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		bud.request(rs.now())
 	}
 	bodyless := req.Body == nil || req.Body == http.NoBody
+	connect := rs.newConnectRetry(t.b, req, t.retry == nil)
+	var redial *Endpoint // the endpoint a connect retry moves to
 	cross := t.crossBackend()
 	switched := false // the current attempt uses a ref other than the first
 	for attempt := 0; ; attempt++ {
 		ep := t.first
-		if attempt > 0 || ep == nil {
+		switch {
+		case redial != nil:
+			ep, redial = redial, nil
+		case attempt > 0 || ep == nil:
 			ep = t.b.chooseFor(rs.now(), t.tried, t.lq)
 		}
 		t.tried[ep] = true
@@ -323,6 +423,7 @@ func (t *resTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if t.retry != nil && t.canReplay && !bodyless {
 			out.Body = io.NopCloser(bytes.NewReader(t.replay))
 		}
+		connect.apply(out)
 
 		// Circuit breaker for this attempt's backend.
 		lim := t.s.limitsFor(t.b)
@@ -393,6 +494,12 @@ func (t *resTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				cancelTry()
 			}
 			return resp, err
+		}
+		if err != nil && !cancelled && !shed {
+			if redial = connect.next(rs, t.b, err, t.tried, t.lq); redial != nil {
+				cancelTry()
+				continue
+			}
 		}
 		if t.retry == nil || cancelled || attempt >= t.retry.Attempts || !(bodyless || t.canReplay) {
 			return final()

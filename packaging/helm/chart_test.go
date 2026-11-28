@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zyvorai/zyvor-setura-gateway/internal/gateway"
 )
@@ -53,6 +54,9 @@ func templateObjects(t *testing.T) []string {
 			}
 			continue
 		}
+		if strings.HasPrefix(s, "{{- if gt (int .Values.replicas) 1 }}") {
+			continue // only with two or more replicas; the default is one
+		}
 		// Drop the conditional Namespace wrapper: it defaults on.
 		s = strings.ReplaceAll(s, "{{- if .Values.createNamespace }}\n", "")
 		s = strings.ReplaceAll(s, "{{- end }}\n", "")
@@ -91,6 +95,9 @@ func TestChartHasEveryInstallOption(t *testing.T) {
 		"image":                "image:",
 		"class":                "className:",
 		"replicas":             "replicas:",
+		"shutdown-delay":       "shutdown:",
+		"session-key-secret":   "sessionKeySecret:",
+		"shutdown-timeout":     "shutdown:",
 		"expose-gateway-ports": "exposeGatewayPorts:",
 	} {
 		if !strings.Contains(values, "\n"+key) {
@@ -130,5 +137,44 @@ func TestHelmTemplate(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "--expose-gateway-ports") || !strings.Contains(string(out), "replicas: 3") {
 		t.Error("options not applied")
+	}
+	if got := strings.Join(objects(string(out)), " "); !strings.Contains(got, "PodDisruptionBudget/setura-gateway") {
+		t.Error("three replicas need a PodDisruptionBudget")
+	}
+}
+
+// The chart and `setura gateway install` agree on how a pod is replaced.
+func TestChartRolloutSettingsMatchInstall(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm not installed")
+	}
+	lines := func(yaml string) []string {
+		var out []string
+		for _, l := range strings.Split(yaml, "\n") {
+			l, _, _ = strings.Cut(l, " #")
+			for _, key := range []string{"minReadySeconds", "maxSurge", "terminationGracePeriodSeconds", "--shutdown-", "periodSeconds", "failureThreshold", "path: /", "SETURA_GATEWAY_SESSION_KEY", "key: key}", "maxUnavailable", "topologyKey", "whenUnsatisfiable"} {
+				if strings.Contains(l, key) && !strings.HasPrefix(strings.TrimSpace(l), "#") {
+					out = append(out, strings.TrimSpace(l))
+					break
+				}
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
+	delay := 15 * time.Second
+	for set, o := range map[string]gateway.InstallOptions{
+		"replicas=1": {},
+		"replicas=2,shutdown.delaySeconds=15,shutdown.timeoutSeconds=90,sessionKeySecret=sess": {Replicas: 2, ShutdownDelay: &delay, ShutdownTimeout: 90 * time.Second, SessionKeySecret: "sess"},
+	} {
+		out, err := exec.Command(helm, "template", "setura", "setura", "--set", set).CombinedOutput()
+		if err != nil {
+			t.Fatalf("helm template: %v\n%s", err, out)
+		}
+		want := strings.ReplaceAll(gateway.Install(o), "=1m30s", "=90s")
+		if g, w := lines(string(out)), lines(want); strings.Join(g, "\n") != strings.Join(w, "\n") || len(w) < 8 {
+			t.Errorf("%s: chart\n%s\ninstall\n%s", set, strings.Join(g, "\n"), strings.Join(w, "\n"))
+		}
 	}
 }

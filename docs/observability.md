@@ -257,7 +257,7 @@ handshake failures, session persistence hits, connection counts and the certific
   thresholds that match the alerts. Import it in Grafana, or enable the ConfigMap for the Grafana
   sidecar (below).
 * **Alerts.** `SeturaGateway5xxRatio`, `SeturaGatewayLatencyP95`, `SeturaGatewayAllBackendsEjected`,
-  `SeturaGatewayCertExpiring`, `SeturaGatewayCircuitOpen`, `SeturaGatewayShadowMismatchRate` and a few
+  `SeturaGatewayBackendNoEndpoints`, `SeturaGatewayCertExpiring`, `SeturaGatewayCircuitOpen`, `SeturaGatewayShadowMismatchRate` and a few
   housekeeping alerts, each with `summary`, `description` and a `runbook_url` into
   [runbooks.md](runbooks.md). They validate with `promtool check rules`.
 * **Install.** Helm: `--set serviceMonitor.enabled=true,prometheusRule.enabled=true,grafanaDashboard.enabled=true`

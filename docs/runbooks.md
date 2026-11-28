@@ -28,6 +28,12 @@ The alert names the route. Compare `setura_gateway_backend_request_duration_seco
 
 Requests to the backend fail or go to ejected endpoints. Check the pods behind the Service, then lower the blast radius: ejected endpoints return after their ejection time (doubling each time, `--outlier-base-ejection`). `setura why GET URL --admin ADDR` shows the endpoint states.
 
+## SeturaGatewayBackendNoEndpoints
+
+*warning.* A backend that a route uses has had no ready endpoint for five minutes; requests for it get a 503 (gRPC `UNAVAILABLE`).
+
+`kubectl get endpointslices -n NS -l kubernetes.io/service-name=NAME` shows whether there are pods and whether they are ready: a scaled-down or crash-looping Deployment, a failing readiness probe, or a Service selector or port name that matches nothing. `setura why GET URL --admin ADDR` names the backend a request would use. A Service that is meant to be empty can be silenced by its `backend` label.
+
 ## SeturaGatewayCertExpiring
 
 *warning.* A listener certificate expires within the threshold (14 days by default).

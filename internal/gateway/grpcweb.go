@@ -301,9 +301,13 @@ func (s *Server) serveGRPCWeb(rec *recorder, r *http.Request, st *reqState, rule
 		fail(grpcUnavailable, "no valid backend for this route")
 		return
 	}
-	ep := ref.B.choose(s.res.now(), nil)
 	st.backend, st.weight = ref.B.Key, ref.Weight
 	st.markRoute()
+	if ref.B.empty() {
+		fail(grpcUnavailable, "no ready endpoints for this backend")
+		return
+	}
+	ep := ref.B.choose(s.res.now(), nil)
 	if hasExternalAuth(requestFilters(rule, ref)) {
 		ar, v := s.runAuthFilters(r, rule, requestFilters(rule, ref), pg.TLS)
 		if v != nil {

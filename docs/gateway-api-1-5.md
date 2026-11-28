@@ -104,7 +104,8 @@ A route or policy that the gateway refuses never stops the rest from serving: it
   The token is signed and names the backendRef and endpoint. A client that presents a live token
   goes to that endpoint, but never to one that is ejected, unhealthy or gone: it is moved to a
   healthy one and given a new token. With `idleTimeout` every response refreshes the token.
-  The signing key is per process unless `SETURA_GATEWAY_SESSION_KEY` is set.
+  The signing key is per process unless `SETURA_GATEWAY_SESSION_KEY` is set (in a cluster:
+  `gateway install --session-key-secret`, see [restarts](restarts.md#session-keys)).
 * **Rule `name`** is accepted on HTTPRoute and GRPCRoute rules and shown by `setura why`.
 * **DestinationPortMatching.** The listener port a request arrived on selects the route (a
   `parentRef` with `port` pins a route to one), not the port in the `Host` header.
