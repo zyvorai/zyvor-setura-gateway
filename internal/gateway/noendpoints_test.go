@@ -59,6 +59,13 @@ func TestNoReadyEndpointsIs503AndInvalidRefIs500(t *testing.T) {
 		t.Errorf("missing ResolvedRefs = %s/%s, want False/BackendNotFound", st, reason)
 	}
 
+	metrics := metricsOf(s)
+	for _, want := range []string{`setura_gateway_backend_endpoints{backend="t/idle:80"} 0`, `setura_gateway_backend_endpoints{backend="t/a:80"} 1`} {
+		if !strings.Contains(metrics, want) {
+			t.Errorf("metrics lack %s", want)
+		}
+	}
+
 	// replay predicts the same codes.
 	for host, want := range map[string]int{"idle.test": 503, "missing.test": 500} {
 		if d := s.Table().Resolve(ReqSpec{Method: "GET", Host: host, Path: "/"}); d.Outcome != OutcomeNoBackend || d.Status != want {

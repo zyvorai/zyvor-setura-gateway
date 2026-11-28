@@ -52,6 +52,15 @@ spec:
             summary: Every endpoint of backend {{`{{ $labels.backend }}`}} is ejected
             description: Outlier detection has ejected all endpoints of the backend, so requests to it fail or are served from ejected endpoints.
             runbook_url: {{ .Values.prometheusRule.runbookBaseUrl }}#seturagatewayallbackendsejected
+        - alert: SeturaGatewayBackendNoEndpoints
+          expr: max by (backend) (setura_gateway_backend_endpoints) == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Backend {{`{{ $labels.backend }}`}} has no ready endpoint
+            description: A route uses a Service that has had no ready endpoint for five minutes, so requests for it get a 503.
+            runbook_url: {{ .Values.prometheusRule.runbookBaseUrl }}#seturagatewaybackendnoendpoints
         - alert: SeturaGatewayCertExpiring
           expr: setura_gateway_cert_expiry_seconds < {{ .Values.prometheusRule.certExpirySeconds | int64 }}
           for: 30m

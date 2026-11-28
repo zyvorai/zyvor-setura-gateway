@@ -306,6 +306,7 @@ var MetricCatalog = []MetricDef{
 	{"setura_gateway_retry_per_try_timeouts_total", "counter", []string{"backend"}, ""},
 	{"setura_gateway_connect_retries_total", "counter", []string{"backend"}, ""},
 	{"setura_gateway_ejections_total", "counter", []string{"backend"}, ""},
+	{"setura_gateway_backend_endpoints", "gauge", []string{"backend"}, ""},
 	{"setura_gateway_endpoint_healthy", "gauge", []string{"backend", "endpoint"}, ""},
 	{"setura_gateway_endpoint_ejected", "gauge", []string{"backend", "endpoint"}, ""},
 	{"setura_gateway_circuit_state", "gauge", []string{"backend"}, "a circuit breaker is in effect"},

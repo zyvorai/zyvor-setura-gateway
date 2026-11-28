@@ -210,6 +210,7 @@ The admin endpoint serves Prometheus text format at `/metrics`:
 | `setura_gateway_retries_denied_total` | counter | `backend` |
 | `setura_gateway_connect_retries_total` | counter | `backend` |
 | `setura_gateway_ejections_total` | counter | `backend` |
+| `setura_gateway_backend_endpoints` | gauge | `backend`: endpoints it has; 0 means 503 |
 | `setura_gateway_endpoint_healthy` | gauge | `backend`, `endpoint` (active check state) |
 | `setura_gateway_endpoint_ejected` | gauge | `backend`, `endpoint` |
 | `setura_gateway_retries_cross_backend_total` | counter | `backend` (the backend that failed) |
