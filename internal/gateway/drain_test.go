@@ -233,7 +233,10 @@ func TestDrainReleasesLeaseAndKeepsFollowingTheCluster(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.Run(ctx, ks, 20*time.Millisecond) }()
 	waitFor(t, "ready", s.Ready)
-	waitFor(t, "old leads", ks.isLeader)
+	waitFor(t, "old leads", func() bool { // isLeader is also true before the elector starts
+		holder, _, _ := api.leaseSpec("setura-system", "setura-gateway")
+		return strings.HasPrefix(holder, "old") && ks.elect.Load() != nil && ks.isLeader()
+	})
 	waitFor(t, "status written", func() bool { return api.get("gateways", "infra", "edge")["status"] != nil })
 
 	cancel()
@@ -300,5 +303,27 @@ func TestShutdownFlags(t *testing.T) {
 		if _, err := parse(false, bad); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}
+	}
+}
+
+// A replica told to stop while it is taking the Lease must not leave it held in
+// its name until it expires.
+func TestLeaseReleasedWhenStoppedDuringAcquisition(t *testing.T) {
+	api := newFakeAPI(t)
+	ks := leaseKS(api, "leaving")
+	// The Lease is ours on the server, but the elector never learnt that it leads.
+	api.setLease("setura-system", "setura-gateway", "leaving", 30)
+	e := newElector(ks, *ks.Lease, func() {})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	e.run(ctx)
+	if holder, _, _ := api.leaseSpec("setura-system", "setura-gateway"); holder != "" {
+		t.Errorf("lease still held by %q", holder)
+	}
+	// Someone else's Lease is left alone.
+	api.setLease("setura-system", "setura-gateway", "another", 30)
+	e.run(ctx)
+	if holder, _, _ := api.leaseSpec("setura-system", "setura-gateway"); holder != "another" {
+		t.Errorf("another replica's lease changed to %q", holder)
 	}
 }

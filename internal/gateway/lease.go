@@ -188,8 +188,9 @@ func (e *elector) run(ctx context.Context) {
 			break
 		}
 	}
-	if e.isLeader() {
-		e.release()
-		e.leader.Store(false)
-	}
+	// Release even if this replica never saw itself lead: a stop that arrives
+	// while the Lease is being taken can leave it in our name. release changes
+	// nothing unless we are the holder.
+	e.release()
+	e.leader.Store(false)
 }
