@@ -27,6 +27,7 @@ func (s *Server) writeMetrics(w io.Writer, om bool) {
 	rs.mu.Lock()
 	counter("setura_gateway_retries_total", "Upstream attempts retried after a failure.", rs.retries)
 	counter("setura_gateway_retries_denied_total", "Retries refused because the retry budget was spent.", rs.denied)
+	counter("setura_gateway_connect_retries_total", "Requests moved to another endpoint because no connection could be made.", rs.connectRetries)
 	counter("setura_gateway_ejections_total", "Endpoints ejected by passive outlier detection.", rs.ejections)
 	counter("setura_gateway_retries_cross_backend_total", "Retries that moved to another weighted backendRef.", rs.crossRetries)
 	counter("setura_gateway_retry_per_try_timeouts_total", "Attempts abandoned because the per-try timeout expired.", rs.perTryTimeouts)

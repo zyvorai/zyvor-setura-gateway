@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Connect retries.** A request of a rule without a `retry` block that cannot even connect to an endpoint (nothing was sent) now moves to another endpoint of the backend, for HTTPRoute and GRPCRoute: `--connect-retries` (default 1, 0 to 5; `resilience.connectRetries`), metric `setura_gateway_connect_retries_total`. Backend rollouts that answered a few 502s no longer do.
 - **Graceful shutdown and lossless rollouts.** On `SIGTERM` the gateway fails `/ready` at once, gives up the status Lease, keeps accepting and serving for `--shutdown-delay` (asking clients to reconnect with `Connection: close` or `GOAWAY`), then closes the listeners and gives open requests, upgraded and TCP connections `--shutdown-timeout` to finish. New admin path `/live`. `gateway install` and the Helm chart now surge one pod before removing one (`maxUnavailable: 0`), set `minReadySeconds`, `terminationGracePeriodSeconds`, faster readiness probes and a liveness probe on `/live`, and with two or more replicas print a `PodDisruptionBudget` and spread the pods over nodes. New install options `--shutdown-delay` and `--shutdown-timeout`. A hard kill still drops requests; see `docs/restarts.md`.
 
 - **JSON, regex and header assertions.** `explain --json-path "$.a.b[0]=VALUE"` (values: exact, `*`, `!=`, `>`, `>=`, `<`, `<=`, `~regex`), `--body-matches REGEX`, and header values `~REGEX` and `!` (absent); the same as `json`, `body_matches` and `headers` keys in `check` and `watch` files.
@@ -20,6 +21,7 @@
 
 ### Behaviour changes
 
+- A failed connection to one of several endpoints is retried on another by default (it used to be a 502). `--connect-retries 0` restores the old behaviour.
 - A gateway in `--kubernetes` mode now takes about 5 seconds (the delay) to exit after `SIGTERM`, 10 with the new manifests. Open requests get 20 seconds instead of 5 in every mode. A second signal exits at once. Apply the new manifests together with the new image: older images do not know the new flags.
 
 ### Fixed

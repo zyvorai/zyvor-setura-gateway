@@ -24,7 +24,7 @@ CHECKS="weighted_split consistent_hash least_request direct_response route_ratel
 compression cors redirect_rewrite jwt apikey_basic authorization ip_deny header_vars accesslog chaos contract
 metering ai_gateway redis_ratelimit h2c_upstream hot_reload why_replay_prcheck metrics admin_token install_manifest doctor
 jwt_algorithms traffic_shaping typo_safety chaos_plan ai_privacy split_protocols probe_inputs
-no_endpoints graceful_shutdown"
+no_endpoints graceful_shutdown connect_retry"
 
 ONLY=(); VERBOSE=0; KEEP=0
 while [ $# -gt 0 ]; do
@@ -1317,6 +1317,19 @@ check_graceful_shutdown() {
   if kill -0 "$GWPID" 2>/dev/null; then fail "the gateway did not exit after the delay"; else pass "the gateway exited after the delay"; fi
   eq "the listener is closed afterwards" "$(code "$(G /)")" 000
   has "shutdown is logged" "$(cat "$W/gateway.log")" "drained in"
+}
+
+# ============================================================================ 38
+check_connect_retry() {
+  local pa dead; pa=$(echo_up a); dead=$(free_port)
+  mksnap "$W/s.json" "[{$(pfx /),\"backendRefs\":[$(ref a)]}]" "$(bem a "$pa" "$dead")"
+  gw "$W/s.json" --outlier-failures 0 || return
+  local i ok=0; for i in $(seq 1 20); do [ "$(code -X POST -d x "$(G /)")" = 200 ] && ok=$((ok+1)); done
+  eq "POSTs with one endpoint down all succeed" "$ok" 20
+  has "connect retries are counted" "$(H "$(A /metrics)")" 'setura_gateway_connect_retries_total{backend="e2e/a:80"}'
+  _gw P0 A0 noretry "$W/s.json" --outlier-failures 0 --connect-retries 0 || return
+  local bad=0; for i in $(seq 1 20); do [ "$(code -X POST -d x "http://127.0.0.1:$P0/")" = 502 ] && bad=$((bad+1)); done
+  ge "with --connect-retries 0 the dead endpoint shows" "$bad" 5
 }
 
 # ============================================================================ runner

@@ -57,6 +57,7 @@ type ResilienceConfig struct {
 	RetryBodyLimit    *int64         `json:"retryBodyLimit,omitempty"`
 	RetryCrossBackend *bool          `json:"retryCrossBackend,omitempty"`
 	RetryJitter       *float64       `json:"retryJitter,omitempty"`
+	ConnectRetries    *int           `json:"connectRetries,omitempty"`
 	Outlier           *OutlierConfig `json:"outlier,omitempty"`
 	Health            *HealthDefault `json:"health,omitempty"`
 	CircuitBreaker    *CircuitConfig `json:"circuitBreaker,omitempty"`
@@ -85,6 +86,9 @@ func (f *ResilienceConfig) validate() error {
 	}
 	if f.RetryJitter != nil && (*f.RetryJitter < 0 || *f.RetryJitter > 1) {
 		return fmt.Errorf("retryJitter %v: want 0-1", *f.RetryJitter)
+	}
+	if n := f.ConnectRetries; n != nil && (*n < 0 || *n > maxConnectRetries) {
+		return fmt.Errorf("connectRetries %d: want 0-%d", *n, maxConnectRetries)
 	}
 	if o := f.Outlier; o != nil {
 		for _, v := range []string{o.BaseEjection, o.MaxEjection} {
@@ -125,6 +129,12 @@ func (f *ResilienceConfig) merge(o ResilienceOptions) ResilienceOptions {
 	}
 	if o.RetryJitter == 0 && f.RetryJitter != nil {
 		o.RetryJitter = *f.RetryJitter
+	}
+	if o.ConnectRetries == 0 && f.ConnectRetries != nil {
+		o.ConnectRetries = *f.ConnectRetries
+		if *f.ConnectRetries == 0 {
+			o.ConnectRetries = -1
+		}
 	}
 	if oc := f.Outlier; oc != nil {
 		if o.OutlierFailures == 0 && oc.Failures != nil {

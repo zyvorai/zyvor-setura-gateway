@@ -247,9 +247,14 @@ func (t *grpcTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		bud = rs.budgetFor(t.b.Key)
 		bud.request(rs.now())
 	}
+	connect := rs.newConnectRetry(t.b, req, t.retry == nil)
+	var redial *Endpoint // the endpoint a connect retry moves to
 	for attempt := 0; ; attempt++ {
 		ep := t.first
-		if attempt > 0 || ep == nil {
+		switch {
+		case redial != nil:
+			ep, redial = redial, nil
+		case attempt > 0 || ep == nil:
 			ep = t.b.chooseFor(rs.now(), t.tried, t.lq)
 		}
 		t.tried[ep] = true
@@ -264,6 +269,7 @@ func (t *grpcTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if attempt > 0 && t.retry != nil && t.canReplay { // the first try reads the live body (a mirror spool may wrap it)
 			out.Body = io.NopCloser(bytes.NewReader(t.replay))
 		}
+		connect.apply(out)
 		resp, err := t.s.grpcTransport(t.b, ep.URL.Scheme).RoundTrip(out)
 		if t.st != nil {
 			t.st.up.end(trace, ep, health, resp, err)
@@ -276,6 +282,11 @@ func (t *grpcTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		if !cancelled {
 			rs.observe(t.b, ep, err != nil || resp.StatusCode >= 500 || (tonly && code == grpcUnavailable), rs.now())
+		}
+		if err != nil && !cancelled {
+			if redial = connect.next(rs, t.b, err, t.tried, t.lq); redial != nil {
+				continue
+			}
 		}
 		if t.retry == nil || !t.canReplay || cancelled || attempt >= t.retry.Attempts {
 			return resp, err

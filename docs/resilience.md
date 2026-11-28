@@ -4,6 +4,35 @@ Retries, passive outlier ejection, active health checks, circuit breaking and th
 metrics for `setura gateway`. Everything is standard library only and lives in
 `internal/gateway/{retry,health,circuit,resconf,carry,metrics}.go`.
 
+## Connect retries (on by default)
+
+When no connection to an endpoint can be made (refused, unreachable, dial timeout), the
+request has not been sent, so the gateway moves it to another endpoint of the same
+backend. This covers the moment between a pod stopping and the gateway hearing of it,
+during a rollout of the backend for instance. It applies to HTTPRoute and GRPCRoute, to
+every method, to bodies of any size, and to rules **without** a `retry` block (a rule
+that has one is retried exactly as it says, `attempts: 0` included).
+
+* `--connect-retries N` (config file: `resilience.connectRetries`) sets how many other
+  endpoints may be tried: default 1, at most 5, 0 turns it off.
+* A backend with a single endpoint is not retried.
+* The cost is bounded: at most N extra connection attempts per request, outside the retry
+  budget. A dial that times out takes up to 5 seconds before the next one.
+* Failures still count towards outlier ejection. Each retry increments
+  `setura_gateway_connect_retries_total{backend}`.
+* A request that may have reached an endpoint is never moved this way: a connection that
+  breaks after the request was written, for example a kept-alive connection that a
+  stopping pod closes, still ends in a 502 for a `POST`. A backend that stops cleanly
+  finishes its requests before closing (a `preStop` delay on the backend helps).
+
+TCPRoute and TLSRoute connections already try other endpoints when a dial fails.
+
+Measured on a single-node K3s v1.36.6 cluster while a two-replica backend (which shuts
+down cleanly, with no `preStop` delay) was rolled, with about 31,000 `POST` requests per
+45 second run: 14, 15 and 17 requests answered 502 without connect retries, 2 and 1 with
+them. The remaining ones were requests whose body was still being sent when the stopping
+pod closed the connection.
+
 ## Retries
 
 Set the Gateway API `retry` field on an HTTPRoute rule:
@@ -179,6 +208,7 @@ The admin endpoint serves Prometheus text format at `/metrics`:
 | --- | --- | --- |
 | `setura_gateway_retries_total` | counter | `backend` |
 | `setura_gateway_retries_denied_total` | counter | `backend` |
+| `setura_gateway_connect_retries_total` | counter | `backend` |
 | `setura_gateway_ejections_total` | counter | `backend` |
 | `setura_gateway_endpoint_healthy` | gauge | `backend`, `endpoint` (active check state) |
 | `setura_gateway_endpoint_ejected` | gauge | `backend`, `endpoint` |
@@ -195,6 +225,7 @@ Counters reset on restart. `Server.WriteMetrics(io.Writer)` writes the same text
 ## Flags
 
 ```
+--connect-retries N           default 1, 0 disables
 --retry-budget PCT            default 20
 --retry-header                default off
 --retry-cross-backend         retries may move to another backendRef (default off)
@@ -222,6 +253,7 @@ The same settings can live in the config file, next to `backends`:
 
 ```json
 "resilience": {
+  "connectRetries": 1,
   "retryBudget": 20, "retryHeader": false, "retryBodyLimit": 65536,
   "retryCrossBackend": true, "retryJitter": 0.2,
   "outlier": {"failures": 5, "baseEjection": "30s", "maxEjection": "5m"},

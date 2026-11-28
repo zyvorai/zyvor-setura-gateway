@@ -137,6 +137,8 @@ Flags for run and up:
                         see docs/security.md, docs/oidc.md and docs/authorization.md; secrets come from env, file or Secret)
   --otlp-retries N, --otlp-backoff DUR, --otlp-queue N   OTLP export retry count (default 4, -1 = none),
                         first backoff (250ms, doubling) and bounded span queue (2048)
+  --connect-retries N   when no connection can be made to an endpoint (nothing was sent), try up to N other endpoints of
+                        the backend; rules with a retry block follow that block instead (default 1, 0-5, 0 = off)
   --retry-budget PCT    retries may not exceed PCT percent of recent requests (default 20)
   --retry-header        add X-Setura-Retries to responses (default off)
   --retry-cross-backend retries may move to another weighted backendRef (rule retry.crossBackend overrides)
@@ -220,6 +222,7 @@ type runFlags struct {
 	bindFlagFS *flag.FlagSet
 	obs        obsFlags
 	outlier    int
+	connect    int
 	rotate     RotateOptions
 	rotateSize string
 	connHist   int
@@ -261,6 +264,7 @@ func addRunFlags(fs *flag.FlagSet, f *runFlags) {
 	fs.BoolVar(&r.RetryHeader, "retry-header", false, "add X-Setura-Retries to responses")
 	fs.BoolVar(&r.RetryCrossBackend, "retry-cross-backend", false, "retries may move to another weighted backendRef")
 	fs.Float64Var(&r.RetryJitter, "retry-jitter", 0, "randomise retry backoff by +/- this fraction (0-1)")
+	fs.IntVar(&f.connect, "connect-retries", -1, "other endpoints to try when no connection can be made, 0 disables (default 1)")
 	fs.IntVar(&f.outlier, "outlier-failures", -1, "consecutive failures that eject an endpoint, 0 disables (default 5)")
 	fs.DurationVar(&r.OutlierBaseEject, "outlier-base-ejection", 0, "first ejection duration (default 30s)")
 	fs.DurationVar(&r.OutlierMaxEject, "outlier-max-ejection", 0, "maximum ejection duration (default 5m)")
@@ -335,6 +339,16 @@ func (f *runFlags) finish(stdout, stderr io.Writer, lint func([]byte) (bool, str
 		f.opts.Resilience.OutlierFailures = -1
 	default:
 		f.opts.Resilience.OutlierFailures = f.outlier
+	}
+	switch {
+	case f.connect < -1 || f.connect > maxConnectRetries:
+		return nil, fmt.Errorf("--connect-retries %d: want 0-%d", f.connect, maxConnectRetries)
+	case f.connect == -1: // unset
+		f.opts.Resilience.ConnectRetries = 0
+	case f.connect == 0:
+		f.opts.Resilience.ConnectRetries = -1
+	default:
+		f.opts.Resilience.ConnectRetries = f.connect
 	}
 	if b := f.opts.Resilience.RetryBudgetPercent; b != 0 && (b < 1 || b > 100) {
 		return nil, fmt.Errorf("--retry-budget %d: want 1-100", b)

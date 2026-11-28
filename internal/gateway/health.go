@@ -22,6 +22,11 @@ type ResilienceOptions struct {
 	RetryCrossBackend  bool          // retries may move to another weighted backendRef (a rule's retry.crossBackend overrides)
 	RetryJitter        float64       // backoff jitter as a fraction, 0-1 (a rule's retry.jitter overrides; default 0 = none)
 
+	// ConnectRetries is how many other endpoints a request of a rule without a
+	// retry block may move to when no connection could be made, so nothing was
+	// sent (default 1; negative disables it).
+	ConnectRetries int
+
 	// Passive outlier ejection. OutlierFailures < 0 disables it.
 	OutlierFailures  int           // consecutive 5xx or connection failures that eject an endpoint (default 5)
 	OutlierBaseEject time.Duration // first ejection lasts this long, then doubles (default 30s)
@@ -57,6 +62,7 @@ type resilience struct {
 	ejections      map[string]int64
 	crossRetries   map[string]int64
 	perTryTimeouts map[string]int64
+	connectRetries map[string]int64
 	breakers       map[string]*breaker
 	transports     map[string]*http.Transport // per-backend transports (maxConnections)
 }
@@ -67,7 +73,7 @@ func (rs *resilience) opt() *ResilienceOptions { return rs.cur.Load() }
 
 func newResilience(o ResilienceOptions) *resilience {
 	rs := &resilience{raw: o, budgets: map[string]*budget{}, retries: map[string]int64{}, denied: map[string]int64{}, ejections: map[string]int64{},
-		crossRetries: map[string]int64{}, perTryTimeouts: map[string]int64{}, breakers: map[string]*breaker{}, transports: map[string]*http.Transport{}}
+		crossRetries: map[string]int64{}, perTryTimeouts: map[string]int64{}, connectRetries: map[string]int64{}, breakers: map[string]*breaker{}, transports: map[string]*http.Transport{}}
 	rs.cur.Store(normalizeResilience(o))
 	return rs
 }
@@ -84,6 +90,9 @@ func normalizeResilience(o ResilienceOptions) *ResilienceOptions {
 	}
 	if o.RetryBodyLimit <= 0 {
 		o.RetryBodyLimit = 64 << 10
+	}
+	if o.ConnectRetries == 0 {
+		o.ConnectRetries = 1
 	}
 	if o.OutlierFailures == 0 {
 		o.OutlierFailures = 5
