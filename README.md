@@ -259,6 +259,8 @@ setura gateway install --namespace setura-system | kubectl apply -f -   # you de
 
 **Honest limits.** Not implemented: HTTP/3, ExtensionRef filters, and rate limits shared across replicas (use `--rate-limit-share` to approximate). TCPRoute and UDPRoute are basic (one route per listener, no PROXY protocol). The Gateway API 1.5 features (CORS, ExternalAuth, BackendTLSPolicy, session persistence, ListenerSet, static addresses) are implemented but not yet verified by an upstream conformance run. TLS termination on `TLS` listeners forwards plain TCP to the backend. Kubernetes mode uses watches, leader election and status cleanup; its tests run against a fake API server, with restarts, rollouts and backend errors also measured on a single-node K3s ([restarts](docs/restarts.md)), and Secrets are refreshed on a resync interval. It has not passed the upstream Gateway API conformance suite (a harness is in `conformance/`) and has had no load test. A route that uses an unsupported filter is marked `Accepted=False` instead of being silently half-served. The admin endpoint is unauthenticated and loopback-only by default. If you need those features today, run Envoy Gateway and let Setura verify it. Full detail: [docs/builtin-gateway.md](docs/builtin-gateway.md).
 
+For protocol and addressing coverage that matters to telecom-style workloads (what is supported, refused or untested), see [docs/telecom.md](docs/telecom.md).
+
 ## Change it without guessing
 
 Setura is both the gateway and the thing that verifies it, so it can answer the questions that usually need a postmortem.
