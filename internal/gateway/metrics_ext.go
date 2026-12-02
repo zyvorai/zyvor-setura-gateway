@@ -347,6 +347,8 @@ var MetricCatalog = []MetricDef{
 	{"setura_gateway_l4_bytes_in_total", "counter", []string{"protocol", "route", "backend"}, "TCP or UDP traffic seen"},
 	{"setura_gateway_l4_bytes_out_total", "counter", []string{"protocol", "route", "backend"}, "TCP or UDP traffic seen"},
 	{"setura_gateway_udp_sessions_open", "gauge", nil, ""},
+	{"setura_gateway_udp_sessions_dropped_total", "counter", []string{"reason"}, ""},
+	{"setura_gateway_udp_sessions_max", "gauge", nil, ""},
 	{"setura_gateway_accesslog_written_total", "counter", nil, "access log enabled"},
 	{"setura_gateway_accesslog_dropped_total", "counter", nil, "access log enabled"},
 	{"setura_gateway_accesslog_rotations_total", "counter", nil, "access log is a rotating file"},

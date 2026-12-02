@@ -76,6 +76,7 @@ Flags for run and up:
   --shutdown-timeout DUR   then close the listeners and give open requests, upgraded and TCP connections DUR to finish before
                         they are cut (default 20s). A second signal exits at once (docs/restarts.md)
   --udp-idle-timeout DUR   close a UDP session after DUR without client datagrams (default 30s)
+  --udp-max-sessions N     most UDP sessions one UDP listener holds (default 65536, at most 1048576); new clients beyond it are dropped
   --udp-drain-grace DUR    on shutdown keep relaying existing UDP sessions for up to DUR (new clients are refused), within
                         --shutdown-timeout (default 0: UDP sessions end when the drain begins)
   --access-log FILE|-|off   access log (default "-", stdout)
@@ -285,6 +286,7 @@ func addRunFlags(fs *flag.FlagSet, f *runFlags) {
 	fs.IntVar(&f.rotate.Keep, "access-log-keep", 0, "rotated access log files to keep (default all)")
 	fs.BoolVar(&f.rotate.Gzip, "access-log-gzip", false, "gzip rotated access log files")
 	fs.DurationVar(&f.opts.UDPIdle, "udp-idle-timeout", 0, "idle timeout of UDP sessions on UDP listeners (default 30s)")
+	fs.IntVar(&f.opts.UDPMax, "udp-max-sessions", 0, "most sessions one UDP listener holds (default 65536)")
 	fs.DurationVar(&f.opts.UDPGrace, "udp-drain-grace", 0, "on shutdown, keep relaying live UDP sessions for up to DUR within the drain timeout (default 0)")
 	fs.IntVar(&f.connHist, "conn-history", DefaultConnHistory, "recent requests kept for /connections, 0 disables")
 	fs.IntVar(&f.opts.ShadowDiff, "shadow-diff", 0, "compare mirrored responses for PCT percent of requests (0 = only annotated mirrors)")
@@ -333,6 +335,15 @@ func (f *runFlags) finish(stdout, stderr io.Writer, lint func([]byte) (bool, str
 	}
 	if f.opts.ShadowDiff < 0 || f.opts.ShadowDiff > 100 {
 		return nil, fmt.Errorf("--shadow-diff %d: want 0-100", f.opts.ShadowDiff)
+	}
+	if f.opts.UDPIdle < 0 {
+		return nil, fmt.Errorf("--udp-idle-timeout %s: want a positive duration (0 keeps the default)", f.opts.UDPIdle)
+	}
+	if f.opts.UDPGrace < 0 {
+		return nil, fmt.Errorf("--udp-drain-grace %s: want a duration of 0 or more", f.opts.UDPGrace)
+	}
+	if f.opts.UDPMax < 0 || f.opts.UDPMax > maxUDPSessionsLimit {
+		return nil, fmt.Errorf("--udp-max-sessions %d: want 1-%d (0 keeps the default %d)", f.opts.UDPMax, maxUDPSessionsLimit, maxUDPSessions)
 	}
 	if f.opts.ShutdownTimeout <= 0 {
 		return nil, fmt.Errorf("--shutdown-timeout %s: want a positive duration", f.opts.ShutdownTimeout)

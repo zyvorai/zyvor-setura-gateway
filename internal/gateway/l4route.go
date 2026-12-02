@@ -127,6 +127,9 @@ type l4Stats struct {
 	bytesIn  map[string]int64
 	bytesOut map[string]int64
 	udpOpen  atomic.Int64
+	// UDP datagrams from new clients that were refused: the session table was
+	// full, or the listener was draining.
+	udpDropFull, udpDropDraining atomic.Int64
 }
 
 func (l *l4Stats) bump(m *map[string]int64, key string, n int64) {
@@ -160,6 +163,8 @@ func (s *Server) writeL4Metrics(w io.Writer) {
 	emit("setura_gateway_l4_failures_total", "TCP connections and UDP sessions that could not reach a backend.", l.failures)
 	emit("setura_gateway_l4_bytes_in_total", "Bytes from clients to backends on TCP and UDP listeners.", l.bytesIn)
 	emit("setura_gateway_l4_bytes_out_total", "Bytes from backends to clients on TCP and UDP listeners.", l.bytesOut)
+	fmt.Fprintf(w, "# HELP setura_gateway_udp_sessions_dropped_total Datagrams from new UDP clients that were refused, by reason (full: the session table is at its cap, draining: shutdown has begun).\n# TYPE setura_gateway_udp_sessions_dropped_total counter\nsetura_gateway_udp_sessions_dropped_total{reason=\"full\"} %d\nsetura_gateway_udp_sessions_dropped_total{reason=\"draining\"} %d\n", l.udpDropFull.Load(), l.udpDropDraining.Load())
+	fmt.Fprintf(w, "# HELP setura_gateway_udp_sessions_max Most sessions one UDP listener holds (--udp-max-sessions).\n# TYPE setura_gateway_udp_sessions_max gauge\nsetura_gateway_udp_sessions_max %d\n", s.udpMaxSessions())
 	fmt.Fprintf(w, "# HELP setura_gateway_udp_sessions_open UDP sessions currently in the session table.\n# TYPE setura_gateway_udp_sessions_open gauge\nsetura_gateway_udp_sessions_open %d\n", l.udpOpen.Load())
 }
 
@@ -320,11 +325,12 @@ func (s *Server) tcpProxy(rl *rawListener, c net.Conn, port int) {
 // ---- UDP ----
 
 const (
-	defaultUDPIdle   = 30 * time.Second
-	maxUDPSessions   = 65536
-	maxUDPDatagram   = 65535
-	protoUDP         = "UDP"
-	udpSessionReason = "udp session"
+	defaultUDPIdle      = 30 * time.Second
+	maxUDPSessions      = 65536 // default of --udp-max-sessions
+	maxUDPSessionsLimit = 1 << 20
+	maxUDPDatagram      = 65535
+	protoUDP            = "UDP"
+	udpSessionReason    = "udp session"
 )
 
 type udpSession struct {
@@ -342,6 +348,7 @@ type udpProxy struct {
 	pc       net.PacketConn
 	port     int
 	idle     time.Duration
+	max      int
 	mu       sync.Mutex
 	sessions map[string]*udpSession
 	wg       sync.WaitGroup
@@ -349,12 +356,20 @@ type udpProxy struct {
 	draining bool // no new sessions; existing ones keep relaying
 }
 
+// udpMaxSessions is the session cap of one UDP listener.
+func (s *Server) udpMaxSessions() int {
+	if s.opts.UDPMax > 0 {
+		return s.opts.UDPMax
+	}
+	return maxUDPSessions
+}
+
 func (s *Server) startUDP(pc net.PacketConn, port int) *udpProxy {
 	idle := s.opts.UDPIdle
 	if idle <= 0 {
 		idle = defaultUDPIdle
 	}
-	u := &udpProxy{s: s, pc: pc, port: port, idle: idle, sessions: map[string]*udpSession{}}
+	u := &udpProxy{s: s, pc: pc, port: port, idle: idle, max: s.udpMaxSessions(), sessions: map[string]*udpSession{}}
 	u.wg.Add(1)
 	go u.serve()
 	return u
@@ -392,9 +407,11 @@ func (u *udpProxy) session(addr net.Addr) *udpSession {
 		return sess
 	}
 	if u.draining {
+		u.s.l4.udpDropDraining.Add(1)
 		return nil
 	}
-	if len(u.sessions) >= maxUDPSessions {
+	if len(u.sessions) >= u.max {
+		u.s.l4.udpDropFull.Add(1)
 		u.s.l4.bump(&u.s.l4.failures, l4Key(protoUDP, "", ""), 1)
 		return nil
 	}

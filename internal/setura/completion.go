@@ -69,7 +69,7 @@ var prCheckFlags = []string{"--base", "--head", "--traffic", "--format", "--fail
 // gatewayFlags are offered after "setura gateway".
 var gatewayFlags = []string{"--config", "--new", "--checks", "--admin", "--observe", "--steps", "--rollback-on-fail", "--max-error-rate",
 	"--max-p95", "--keep", "--to", "--force", "--format", "--probe-interval", "--apply-timeout", "--no-steps", "--lock-timeout",
-	"--shadow-diff", "--shadow-state", "--learn", "--learn-max", "--contract-spec", "--contract-enforce", "--admin-token", "--admin-open-ready", "--ocsp-staple", "--kind", "--iterations", "--udp-idle-timeout",
+	"--shadow-diff", "--shadow-state", "--learn", "--learn-max", "--contract-spec", "--contract-enforce", "--admin-token", "--admin-open-ready", "--ocsp-staple", "--kind", "--iterations", "--udp-idle-timeout", "--udp-max-sessions",
 	"--acme-dir", "--acme-directory", "--acme-production", "--acme-email", "--acme-dns-hook", "--acme-challenge", "--proxy-protocol", "--alt-svc",
 	"--max-request-body", "--max-header-bytes", "--header-read-timeout", "--idle-timeout", "--stream-idle-timeout",
 	"--normalize-path", "--merge-slashes", "--reject-escaped-slashes", "--tls-min-version", "--tls-max-version", "--tls-cipher-suites", "--tls-session-resumption",

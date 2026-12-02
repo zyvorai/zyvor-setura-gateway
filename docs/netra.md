@@ -137,6 +137,8 @@ the families that are always on even before the first sample.
 | `setura_gateway_l4_bytes_in_total` | counter | `protocol`, `route`, `backend` |
 | `setura_gateway_l4_bytes_out_total` | counter | `protocol`, `route`, `backend` |
 | `setura_gateway_udp_sessions_open` | gauge |  |
+| `setura_gateway_udp_sessions_dropped_total` | counter | `reason` |
+| `setura_gateway_udp_sessions_max` | gauge |  |
 | `setura_gateway_accesslog_written_total` | counter |  |
 | `setura_gateway_accesslog_dropped_total` | counter |  |
 | `setura_gateway_accesslog_rotations_total` | counter |  |
