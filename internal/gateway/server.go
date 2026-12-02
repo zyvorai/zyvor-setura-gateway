@@ -169,8 +169,10 @@ type Server struct {
 	ready          atomic.Bool
 	draining       atomic.Bool // shutdown has begun (drain.go)
 
-	adminLn  net.Listener
-	adminSrv *http.Server
+	adminLn net.Listener
+	// bindFails holds the listener bind errors of the latest Apply (nil when all bound).
+	bindFails error
+	adminSrv  *http.Server
 
 	pprofLn  net.Listener
 	pprofSrv *http.Server
@@ -340,6 +342,9 @@ func (s *Server) startPort(spec int, pg *PortGroup) error {
 	}
 	bp := &boundPort{ln: ln, srv: srv, tls: pg.TLS, cl: cl}
 	s.ports[spec] = bp
+	if !pg.TLS {
+		ln = &sniffListener{Listener: ln} // answer 400 to garbage and TLS handshakes instead of waiting
+	}
 	if pg.TLS {
 		base := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: s.httpProtos(),
 			GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) { return s.acmeHello(spec, h) }}
@@ -439,6 +444,7 @@ func (s *Server) Apply(ld *Loaded) error {
 	}
 	armFaults(s.table.Load(), t, s.res.now())
 	bindErr := map[string]string{}
+	var bindFails []error
 	specPorts := make([]int, 0, len(t.Ports))
 	for p := range t.Ports {
 		specPorts = append(specPorts, p)
@@ -452,6 +458,8 @@ func (s *Server) Apply(ld *Loaded) error {
 		}
 		if s.ports[p] == nil {
 			if err := s.startPort(p, pg); err != nil {
+				addr := net.JoinHostPort(s.opts.Bind, strconv.Itoa(s.actualPort(p)))
+				bindFails = append(bindFails, fmt.Errorf("cannot listen on %s: %w", addr, err))
 				for _, l := range pg.Listeners {
 					bindErr[l.Key] = err.Error()
 				}
@@ -484,6 +492,7 @@ func (s *Server) Apply(ld *Loaded) error {
 	s.status.Store(doc)
 	s.hash, s.rejected = ld.Hash, ""
 	s.filePairs = workingFilePairs(cfg)
+	s.bindFails = errors.Join(bindFails...)
 	s.ready.Store(true)
 	return nil
 }
@@ -612,6 +621,18 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 	}
 	if err := s.Apply(ld); err != nil {
 		return err
+	}
+	// A listener that cannot bind is a status condition (PortUnavailable) so one
+	// busy port does not take down a cluster gateway, but a gateway driven by a
+	// file has nothing else to report it to: refuse to start instead of serving
+	// without the port.
+	if _, reports := src.(StatusWriter); !reports {
+		s.mu.Lock()
+		err := s.bindFails
+		s.mu.Unlock()
+		if err != nil {
+			return err
+		}
 	}
 	// Background work outlives ctx: configuration keeps following the cluster
 	// while the gateway drains.

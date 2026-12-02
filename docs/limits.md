@@ -112,22 +112,32 @@ live token count when asked with `--admin`.
 
 ## Path normalisation
 
-Applied to the request path before listener and route matching, for HTTP and
-gRPC, and reflected in what the backend receives:
+Applied to the request path before listener and route matching and before any
+prefix rewrite, for HTTP and gRPC, and reflected in what the backend receives.
+All three are **on by default**, like Envoy's `normalize_path`, `merge_slashes`
+and a rejecting `path_with_escaped_slashes_action`; pass `--flag=false` to turn
+one off:
 
 - `--normalize-path`: `/a/./b` and `/a/b/../c` become `/a/b` and `/a/c`
-  (RFC 3986 section 5.2.4; `%2e%2e` is decoded first).
+  (RFC 3986 section 5.2.4; `%2e%2e` is decoded first, so `/a/%2e%2e/b` is
+  `/b`). A path whose `..` climbs above the root (`/../x`, `/a/../../x`,
+  `/%2e%2e/etc/passwd`) and a path with an encoded NUL (`%00`) are answered
+  `400` and logged. The query string is never touched.
 - `--merge-slashes`: `//a///b` becomes `/a/b`.
 - `--reject-escaped-slashes`: a path with `%2F` or `%5C` is answered `400`
-  and logged. Without it an escaped slash stays escaped and is never treated
-  as a separator.
+  and logged, so `/a%2F..%2Fb` cannot smuggle a separator past routing. With
+  `--reject-escaped-slashes=false` an escaped slash stays escaped and is never
+  treated as a separator.
 
-All three are off by default for compatibility: paths are matched exactly as
-sent, as before. Turn them on when migrating from Envoy's `normalize_path`,
-`merge_slashes` and `path_with_escaped_slashes_action: REJECT_REQUEST`.
-`setura why` models them offline with the same three flags and prints the
-path routing used. `setura replay` does not apply them (an access log
-records the path after the gateway handled it).
+In 0.9.1 and earlier all three were off by default and `GET /checkout/../admin`
+matched the `/checkout` route and reached the backend as written. To keep the
+old behaviour of a deployment, start the gateway with
+`--normalize-path=false --merge-slashes=false --reject-escaped-slashes=false`
+(`setura gateway install` and the Helm chart take the same flags). Turning them
+on is what Envoy Gateway does for you, so a migration needs nothing extra.
+`setura why` models the same three flags (on by default) and prints the path
+routing used. `setura replay` does not apply them (an access log records the
+path after the gateway handled it).
 
 ## Lint
 

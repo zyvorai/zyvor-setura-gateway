@@ -336,7 +336,23 @@ func readSnapshot(path string) (obj, error) {
 	if m == nil || m["schema"] != snapshotSchema || asMap(m["resources"]) == nil {
 		return nil, userError("invalid Setura route snapshot")
 	}
+	for _, k := range sortedKeys(m) {
+		if !snapshotTopLevelKeys[k] {
+			return nil, userError(fmt.Sprintf("invalid Setura route snapshot: unknown top-level field %q (known: %s)", k, strings.Join(sortedKeys(snapshotTopLevelKeys), ", ")))
+		}
+	}
 	return m, nil
+}
+
+// snapshotTopLevelKeys are the top-level fields of a snapshot: the ones Snapshot and
+// init write plus the sections the built-in gateway reads (fileConfig in
+// internal/gateway/types.go). Anything else is a typo or a field a newer
+// version wrote, and like every other parser here (SLO files, plan files,
+// extension blocks) an unknown field is an error, not silently ignored.
+var snapshotTopLevelKeys = map[string]bool{
+	"schema": true, "namespace": true, "resources": true, "backends": true, "secrets": true,
+	"caCertificates": true, "captured": true, "foreign": true, "referenceGrants": true,
+	"namespaces": true, "resilience": true,
 }
 
 // Diff compares two snapshots.

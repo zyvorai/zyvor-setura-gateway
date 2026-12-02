@@ -13,7 +13,7 @@
   color-scheme:light dark;
   --bg:#f5f5f7; --card:#ffffff; --card-2:#fafafc; --ink:#1d1d1f; --ink-2:#515154; --ink-3:#6e6e73;
   --line:rgba(0,0,0,.09); --line-2:rgba(0,0,0,.16); --accent:#0066cc; --accent-fill:#0071e3; --accent-soft:rgba(0,113,227,.10);
-  --ok:#1a7f37; --warn:#a15c00; --warn-fill:#e27d00; --ok-fill:#2ea44f; --unknown:#6e6e73;
+  --ok:#166b2e; --warn:#8f5200; --warn-fill:#e27d00; --ok-fill:#2ea44f; --unknown:#6e6e73;
   --glass:rgba(245,245,247,.72); --sheet:rgba(255,255,255,.82); --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 30px rgba(0,0,0,.06);
   --shadow-lg:0 20px 60px rgba(0,0,0,.18);
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
@@ -284,6 +284,8 @@ dt{white-space:nowrap} dd{margin:0;color:var(--ink-2);font-size:15px}
 .tabs a[aria-current="page"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 .5px var(--line)}
 .kbtn svg{width:14px;height:14px;color:var(--ink-3)}
 .kbtn kbd{font-size:11px;padding:2px 5px;min-width:0}
+/* generated, so it is not part of the button's text: the accessible name "Jump to a route..." then contains all the visible text (WCAG 2.5.3) */
+.kbtn kbd::before{content:attr(data-k)}
 .plainh{margin:0;font-size:clamp(34px,6.2vw,68px);line-height:1.04;letter-spacing:-.035em;font-weight:700}
 .detail.flush{margin-left:0}
 #v-changes .hero{padding-bottom:8px}
@@ -421,7 +423,7 @@ tr.invd>td{background:var(--card-2);padding:16px 22px 20px;white-space:normal;ma
     <input id="q" type="search" placeholder="Search routes" aria-label="Search routes (press / to focus)" autocomplete="off" spellcheck="false" aria-keyshortcuts="/">
     <kbd aria-hidden="true">/</kbd>
   </div>
-  <button class="btn kbtn" id="palbtn" type="button" aria-label="Jump to a route, backend, page or doc" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="bt">Jump to</span><kbd aria-hidden="true" id="palkbd">Ctrl K</kbd></button>
+  <button class="btn kbtn" id="palbtn" type="button" aria-label="Jump to a route, backend, page or doc" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="bt">Jump to</span><kbd aria-hidden="true" id="palkbd" data-k="Ctrl K"></kbd></button>
   <span class="live" id="live" data-s="off" role="status"><i aria-hidden="true"></i><span id="livet">Connecting</span></span>
   <button class="btn" id="pause" type="button" aria-pressed="false" hidden>Pause</button>
   <button class="btn icon" id="themebtn" type="button" aria-label="Theme: system" title="Theme">&#9680;</button>
@@ -816,10 +818,11 @@ function routeCard(r){
   var nfind=(r.findings||[]).length;
   var b=h('button',{type:'button',class:'route','data-id':r.id,'data-st':r.status==='attention'?'attention':'ok',
     'aria-current':sel===r.id?'true':null,
-    'aria-label':r.name+', '+(r.kind)+', '+(nfind?plural(nfind,'finding','findings')+' to review':'healthy')+(r.hostnames&&r.hostnames.length?', hosts '+r.hostnames.join(', '):''),
     onclick:function(){openRoute(r.id,this)},
     onmouseenter:function(){hot(r.id)},onmouseleave:function(){hot(null)},onfocus:function(){hot(r.id)},onblur:function(){hot(null)}},
-    h('div',{class:'top'},h('span',{class:'dot','aria-hidden':'true'}),h('span',{class:'name',text:r.name}),h('span',{class:'kind',text:r.kind})),
+    h('div',{class:'top'},h('span',{class:'dot','aria-hidden':'true'}),h('span',{class:'name',text:r.name}),h('span',{class:'kind',text:r.kind}),
+      // no aria-label: the name is the visible text (WCAG 2.5.3); the status the dot shows by colour only is read out too
+      h('span',{class:'sr',text:nfind?'needs review':'healthy'})),
     h('div',{class:'hosts',text:(r.hostnames&&r.hostnames.length?r.hostnames.join(', '):'any host')}));
   if(firstSplit){
     var w=h('div',{class:'split'},h('div',{class:'mini'},firstSplit.backends.map(function(x){return x.share>0?h('span',{class:'seg',style:'flex:'+x.share.toFixed(4)+' 1 0'}):null})),
@@ -1253,7 +1256,7 @@ $('retry').addEventListener('click',function(){poll()});
 var view='over', selChange=null, CH={doc:null,loading:false,err:null,detail:{}};
 var reduced=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 var mac=/Mac|iPhone|iPad/.test(navigator.platform||'')||/Mac OS/.test(navigator.userAgent||'');
-$('palkbd').textContent=mac?'⌘K':'Ctrl K';$('hk').textContent=mac?'⌘':'Ctrl';
+$('palkbd').setAttribute('data-k',mac?'⌘K':'Ctrl K');$('hk').textContent=mac?'⌘':'Ctrl';
 function parseHash(){
   var h=location.hash,m;
   if((m=/^#\/changes(?:\/(.+))?$/.exec(h)))return {v:'changes',id:m[1]?decodeURIComponent(m[1]):null};

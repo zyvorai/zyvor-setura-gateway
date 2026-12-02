@@ -41,6 +41,8 @@ Kubernetes mode adds `--kube-api`,
 Exit codes follow Setura: 0 ok, 2 usage or setup failure (including a refused first
 config).
 
+A listener port that cannot be bound (already in use, no permission) stops `run` and `up` with `cannot listen on ADDR: ...` and a non-zero exit when the configuration comes from a file; in `--kubernetes` mode it is reported as the Gateway's `PortUnavailable` condition instead, so one busy port does not take the other gateways down. A client that sends garbage or a TLS handshake to a plain HTTP port gets `400 Bad Request` at once.
+
 ## Config file
 
 A config is a normal Setura snapshot (`setura snapshot` output works) extended with

@@ -155,6 +155,12 @@ func TestLicenceCommand(t *testing.T) {
 			t.Errorf("%v: want usage exit 2, got %d", args, c)
 		}
 	}
+	for _, a := range []string{"--help", "-h", "help"} {
+		var o, e bytes.Buffer
+		if c := runLicence([]string{a}, strings.NewReader(""), &o, &e, getenv, now); c != 0 || !strings.Contains(o.String(), "usage: setura licence verify") || e.Len() != 0 {
+			t.Errorf("licence %s: exit %d stdout %q stderr %q, want 0, usage on stdout", a, c, o.String(), e.String())
+		}
+	}
 	// show: no key -> unlicensed (exit 1); env and file are found.
 	if c, o := run("", "show"); c != 1 || !strings.Contains(o, "unlicensed") {
 		t.Errorf("show none: %d %s", c, o)

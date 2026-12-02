@@ -704,6 +704,13 @@ func run(injected *Cluster, args []string, stdout, stderr io.Writer) (int, error
 				return 0, err
 			}
 			lopts.Baseline = fingerprintSet(all)
+			// Say it: with the baseline applied the report below reads "No findings".
+			wrote := fmt.Sprintf("wrote baseline %s (%s recorded)\n", *writeBaseline, plural(len(asList(all["findings"])), "finding", "findings"))
+			if *format == "text" {
+				fmt.Fprint(stdout, wrote)
+			} else {
+				fmt.Fprint(stderr, wrote) // keep json, sarif and github output parseable
+			}
 		}
 		report = ApplyLintOptions(report, lopts)
 		switch *format {

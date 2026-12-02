@@ -104,8 +104,8 @@ Every Envoy Gateway policy field Setura knows about, the Setura setting it becom
 | `tls.session.resumption.stateful` | Unsupported | none | Setura resumes sessions with stateless tickets only |
 | `enableProxyProtocol` | Unsupported | gateway flag --proxy-protocol PORT=CIDR[,..] | Setura accepts PROXY headers only from named source networks, so it cannot be switched on by a bare boolean |
 | `clientIPDetection` | Unsupported | gateway flag --trusted-proxies CIDR[,..] | gateway wide, not per listener, and it names networks where Envoy counts hops (numTrustedHops) |
-| `path.escapedSlashesAction` | Unsupported | gateway flag --reject-escaped-slashes | gateway wide, not per listener |
-| `path.disableMergeSlashes` | Unsupported | gateway flag --merge-slashes (off by default) | gateway wide, not per listener |
+| `path.escapedSlashesAction` | Unsupported | gateway flag --reject-escaped-slashes (on by default) | gateway wide, not per listener |
+| `path.disableMergeSlashes` | Unsupported | gateway flag --merge-slashes (on by default) | gateway wide, not per listener |
 | `timeout.http.requestReceivedTimeout` | Unsupported | gateway flag --header-read-timeout | gateway wide, not per listener |
 | `timeout.http.idleTimeout` | Unsupported | gateway flag --idle-timeout | gateway wide, not per listener |
 | `timeout.tcp.idleTimeout` | Unsupported | gateway flag --idle-timeout | gateway wide, not per listener |

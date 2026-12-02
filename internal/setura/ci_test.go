@@ -145,8 +145,17 @@ func TestBaselineRoundTripAndOptions(t *testing.T) {
 	snap := ciSnapshot(t)
 	base := filepath.Join(t.TempDir(), "base.json")
 	code, out, _ := cli(t, nil, "lint", "--snapshot", snap, "--write-baseline", base)
-	is(t, code, 0) // everything baselined
+	is(t, code, 0)                           // everything baselined
+	contains(t, out, "wrote baseline "+base) // says what it did, not only "No findings"
+	contains(t, out, "findings recorded")
 	contains(t, out, "suppressed by baseline")
+	// other formats stay parseable: the note goes to stderr
+	code, out, errs := cli(t, nil, "lint", "--snapshot", snap, "--format", "json", "--write-baseline", filepath.Join(t.TempDir(), "b2.json"))
+	is(t, code, 0)
+	contains(t, errs, "wrote baseline ")
+	if !json.Valid([]byte(out)) {
+		t.Errorf("json output polluted: %q", out)
+	}
 	code, out, _ = cli(t, nil, "lint", "--snapshot", snap, "--baseline", base)
 	is(t, code, 0)
 	contains(t, out, "No findings") // the pretty renderer's clean-result line
@@ -186,5 +195,23 @@ func TestManifestScanners(t *testing.T) {
 	}
 	if idx.Find("Gateway/y/none", "y").File != "" {
 		t.Error("unexpected match")
+	}
+}
+
+func TestLintRejectsUnknownSnapshotField(t *testing.T) {
+	snap := ciSnapshot(t)
+	raw, err := os.ReadFile(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(t.TempDir(), "unknown.json")
+	os.WriteFile(bad, []byte(strings.Replace(string(raw), `"schema"`, `"zzz":1,"schema"`, 1)), 0o600)
+	code, _, errs := cli(t, nil, "lint", "--snapshot", bad)
+	if code == 0 || code == 1 && !strings.Contains(errs, "zzz") {
+		t.Errorf("unknown field accepted: exit %d, stderr %q", code, errs)
+	}
+	contains(t, errs, `unknown top-level field "zzz"`)
+	if code, _, _ := cli(t, nil, "lint", "--snapshot", snap); code == 2 {
+		t.Error("a valid snapshot was refused")
 	}
 }
