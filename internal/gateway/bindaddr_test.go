@@ -83,7 +83,7 @@ func need127_2(t *testing.T) {
 	if err != nil {
 		t.Skipf("no 127.0.0.2 on this host: %v", err)
 	}
-	ln.Close()
+	_ = ln.Close()
 }
 
 // Unsupported addresses are refused on the Gateway with the spec's reasons and
@@ -136,10 +136,10 @@ func echoRoundTrip(t *testing.T, addr, want string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	io.WriteString(c, "hi")
-	c.(*net.TCPConn).CloseWrite()
-	c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	defer func() { _ = c.Close() }()
+	_, _ = io.WriteString(c, "hi")
+	_ = c.(*net.TCPConn).CloseWrite()
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
 	got, err := io.ReadAll(c)
 	if err != nil || string(got) != want+":hi" {
 		t.Fatalf("reply %q %v, want %q", got, err, want+":hi")
@@ -172,7 +172,7 @@ func TestGatewayAddressBindsPerGateway(t *testing.T) {
 	// 127.0.0.1 must not reach the 127.0.0.2 listener.
 	_, port, _ := net.SplitHostPort(s.Addr(9203))
 	if c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), time.Second); err == nil {
-		c.Close()
+		_ = c.Close()
 		t.Errorf("127.0.0.1:%s answered but the listener is bound to 127.0.0.2", port)
 	}
 }
@@ -185,7 +185,7 @@ func TestGatewayAddressIPv6TCPAndUDP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { back.Close() })
+	t.Cleanup(func() { _ = back.Close() })
 	go func() {
 		buf := make([]byte, 2048)
 		for {
@@ -193,7 +193,7 @@ func TestGatewayAddressIPv6TCPAndUDP(t *testing.T) {
 			if err != nil {
 				return
 			}
-			back.WriteTo(append([]byte("echo:"), buf[:n]...), from)
+			_, _ = back.WriteTo(append([]byte("echo:"), buf[:n]...), from)
 		}
 	}()
 	res := m{
@@ -219,9 +219,9 @@ func TestGatewayAddressIPv6TCPAndUDP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(3 * time.Second))
-	c.Write([]byte("ping"))
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	_, _ = c.Write([]byte("ping"))
 	buf := make([]byte, 64)
 	if n, err := c.Read(buf); err != nil || string(buf[:n]) != "echo:ping" {
 		t.Fatalf("udp reply %q %v", buf[:n], err)
