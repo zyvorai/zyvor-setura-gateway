@@ -88,6 +88,8 @@ func (t *Table) extraStatus(doc *StatusDoc, now time.Time, prev *StatusDoc) {
 			}
 			prog := fact{true, "Programmed", ""}
 			switch {
+			case l.AddrErr != "":
+				prog = fact{false, "Invalid", l.AddrErr}
 			case !l.Accepted.OK:
 				prog = fact{false, "Invalid", l.Accepted.Message}
 			case l.Conflicted.OK:

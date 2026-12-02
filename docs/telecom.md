@@ -26,8 +26,29 @@ claim.
   IPv6 clients. These are covered by `internal/gateway/l4ipv6_test.go`. The
   tests skip where the host has no IPv6 loopback, and the dual-stack test
   skips where the host does not accept IPv4 on an IPv6 wildcard socket.
-- The gateway binds to `--bind`, not to the addresses on the `Gateway`
-  resource ([Gateway API](gateway-api-1-5.md)).
+- **Binding a Gateway to an address (separating interfaces):** a Gateway
+  with exactly one `IPAddress` entry in `spec.addresses` binds all of its
+  listeners, TCP, UDP and HTTP, to that IPv4 or IPv6 address; a Gateway
+  without one binds `--bind`. Run one Gateway per interface address (for
+  example N2, N3 and N6 on different IPs) and give them different ports. The
+  same port on two Gateways with different addresses is refused: a port is
+  bound on one address only, and the later Gateway's listener is
+  `Conflicted` with reason `AddressConflict`. The address must belong to the host; otherwise the
+  listener is `PortUnavailable` and the Gateway `Programmed=False` with
+  reason `AddressNotAssigned`. A type other than `IPAddress` or `Hostname`,
+  or an IPAddress that does not parse, gives `Accepted=False`
+  `UnsupportedAddress` and the Gateway's listeners are not served. This is
+  covered by `internal/gateway/bindaddr_test.go`; the 127.0.0.2 test needs a
+  host that routes all of 127/8 to loopback (Linux does, macOS does not) and
+  skips otherwise.
+- **Not supported:** binding to a network device (`SO_BINDTODEVICE`, or a VRF)
+  needs a `syscall` socket option, which the standard `net` package does not
+  expose portably, and the gateway takes no dependencies beyond the standard
+  library. Bind to the interface's IP address instead. Several `IPAddress`
+  entries on one Gateway are reported in `status.addresses` but not bound
+  (the listeners keep `--bind`), and `Hostname` entries are reported only.
+  A single Gateway therefore cannot listen on two addresses; use two
+  Gateways.
 
 ## Operations
 

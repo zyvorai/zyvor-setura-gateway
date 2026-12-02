@@ -121,7 +121,7 @@ func BuildStatus(t *Table, bindErr map[string]string, now time.Time, prev *Statu
 		old := oldG(gw.Key())
 		gs := &GatewayStatus{ObservedGeneration: gw.Generation}
 		doc.Gateways[gw.Key()] = gs
-		allOK, accepted := true, true
+		allOK, accepted, addrFail := true, true, false
 		var problems []string // one line per listener that is not programmed, named with its reason
 		for _, l := range t.Listeners {
 			if l.GW != gw || l.LS != nil {
@@ -137,6 +137,8 @@ func BuildStatus(t *Table, bindErr map[string]string, now time.Time, prev *Statu
 			}
 			prog := fact{true, "Programmed", ""}
 			switch {
+			case l.AddrErr != "":
+				prog = fact{false, "Invalid", l.AddrErr}
 			case !l.Accepted.OK:
 				prog = fact{false, "Invalid", l.Accepted.Message}
 			case l.Conflicted.OK:
@@ -147,10 +149,13 @@ func BuildStatus(t *Table, bindErr map[string]string, now time.Time, prev *Statu
 				prog = fact{false, "PortUnavailable", bindErr[l.Key]}
 			}
 			accepted = accepted && l.Accepted.OK
+			addrFail = addrFail || (l.Bind != "" && prog.Reason == "PortUnavailable")
 			allOK = allOK && prog.OK
 			if !prog.OK {
 				reason := prog.Reason
 				switch {
+				case l.AddrErr != "":
+					reason = "UnsupportedAddress"
 				case l.Conflicted.OK && l.Accepted.OK:
 					reason = l.Conflicted.Reason
 				case !l.Accepted.OK:
@@ -186,6 +191,9 @@ func BuildStatus(t *Table, bindErr map[string]string, now time.Time, prev *Statu
 		prog := fact{true, "Programmed", "all listeners are serving"}
 		if !allOK {
 			prog = fact{false, "ListenersNotValid", "one or more listeners are not programmed: " + strings.Join(problems, "; ")}
+			if addrFail { // a listener could not bind the Gateway's address
+				prog.Reason = "AddressNotAssigned"
+			}
 		}
 		gs.Conditions = []Condition{mkCond(oldC, "Accepted", acc, gw.Generation, now), mkCond(oldC, "Programmed", prog, gw.Generation, now)}
 	}
