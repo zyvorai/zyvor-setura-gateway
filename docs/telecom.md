@@ -37,7 +37,32 @@ claim.
 | Tracing | Supported | W3C trace context, OTLP/HTTP-JSON export ([observability](observability.md)) |
 | High availability | Supported | Kubernetes leader-election Lease, graceful shutdown, PodDisruptionBudget and topology spread ([restarts](restarts.md)); Redis-shared rate limits ([shared rate limits](shared-rate-limits.md)); [multi-cluster](multi-cluster.md) |
 | Tenancy | API level only | Plans, quotas and metering per API key, JWT subject or tenant ([metering and plans](metering-plans.md)). There is no network slicing or per-slice isolation |
-| Traffic marking | Not supported | No DSCP or QoS marking |
+| Traffic marking | Not supported | No DSCP or QoS marking; the intended design is under [DSCP marking](#dscp-marking-not-implemented) |
+| UDP drain | Supported, opt in | `--udp-drain-grace` keeps live UDP sessions relaying during shutdown ([restarts](restarts.md)) |
+
+## DSCP marking (not implemented)
+
+Nothing sets `IP_TOS` or `IPV6_TCLASS` today, so packets leave the gateway
+with the default class. This is the design, written down before any code so
+it can be reviewed; it is not a feature.
+
+- **What:** an optional DSCP value (0-63) per listener, applied to the client
+  facing socket (replies to the client), and optionally a second value for
+  the backend-facing sockets (traffic to the backend).
+- **How, stdlib only:** `net.ListenConfig.Control` and `net.Dialer.Control`
+  with `syscall.SetsockoptInt` on `IPPROTO_IP`/`IP_TOS` (value `dscp << 2`) and
+  `IPPROTO_IPV6`/`IPV6_TCLASS` for IPv6 sockets. It needs per-OS files
+  (`//go:build unix`, a no-op elsewhere) and does not need cgo. UDP backend
+  sockets are created in `dialBackend`, TCP ones in the same function, so both
+  have one place to hook.
+- **Where the value comes from:** a Gateway API listener has no field for it.
+  The honest options are an annotation on the `Gateway` or a flag such as
+  `--dscp PORT=VALUE`, and that choice needs a decision before code.
+- **Caveats to test first:** on a dual-stack `::` socket the IPv4 and IPv6
+  options differ and some kernels ignore one of them; routers and the cloud
+  network may rewrite or clear DSCP; the NIC or CNI (SR-IOV VFs especially)
+  may bypass the host QoS the value is meant to select. Verify with a packet
+  capture before documenting any marking as working.
 
 ## Performance
 

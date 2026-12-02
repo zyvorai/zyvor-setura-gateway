@@ -15,7 +15,11 @@ On the first `SIGTERM` (or Ctrl-C):
    `Connection: close` on HTTP/1.1, `GOAWAY` on HTTP/2. Upgrade requests are left alone.
 2. **Drain** (`--shutdown-timeout`). The listeners close. Open requests, upgraded
    connections (WebSocket and the like), TCP and TLS passthrough connections get this
-   long to finish, then they are cut. UDP sessions end as soon as the drain begins.
+   long to finish, then they are cut. UDP sessions end as soon as the drain begins,
+   unless `--udp-drain-grace DUR` is set: then existing sessions keep relaying for up to `DUR`
+   (or until they are all idle, or the drain timeout, whichever is first) while new clients
+   are refused, and the UDP port closes after that. The default is 0. Keep `DUR` below
+   `--shutdown-timeout`, and the pod grace period above delay + timeout.
 3. The access log and usage state are written and the process exits.
 
 A second signal ends the process at once. `/status` shows `"draining": true`.

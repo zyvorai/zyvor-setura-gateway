@@ -346,6 +346,7 @@ type udpProxy struct {
 	sessions map[string]*udpSession
 	wg       sync.WaitGroup
 	closed   bool
+	draining bool // no new sessions; existing ones keep relaying
 }
 
 func (s *Server) startUDP(pc net.PacketConn, port int) *udpProxy {
@@ -389,6 +390,9 @@ func (u *udpProxy) session(addr net.Addr) *udpSession {
 	}
 	if sess := u.sessions[key]; sess != nil {
 		return sess
+	}
+	if u.draining {
+		return nil
 	}
 	if len(u.sessions) >= maxUDPSessions {
 		u.s.l4.bump(&u.s.l4.failures, l4Key(protoUDP, "", ""), 1)
@@ -475,6 +479,29 @@ func (u *udpProxy) sessionCount() int {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return len(u.sessions)
+}
+
+// drain stops taking new clients, lets live sessions keep relaying until they
+// are idle, grace or ctx ends, then shuts down. With no grace it is shutdown.
+func (u *udpProxy) drain(ctx context.Context, grace time.Duration) {
+	if grace > 0 {
+		u.mu.Lock()
+		u.draining = true
+		u.mu.Unlock()
+		gctx, cancel := context.WithTimeout(ctx, grace)
+		tk := time.NewTicker(10 * time.Millisecond)
+	wait:
+		for u.sessionCount() > 0 {
+			select {
+			case <-gctx.Done():
+				break wait
+			case <-tk.C:
+			}
+		}
+		tk.Stop()
+		cancel()
+	}
+	u.shutdown(ctx)
 }
 
 func (u *udpProxy) shutdown(ctx context.Context) {

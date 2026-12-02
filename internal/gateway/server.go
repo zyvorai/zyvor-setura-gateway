@@ -36,6 +36,7 @@ type Options struct {
 	Rand        func(n int) int
 	ConnHistory int           // recent request records kept for /connections (0 = 500, negative disables)
 	UDPIdle     time.Duration // idle timeout of UDP sessions on UDP listeners (default 30s)
+	UDPGrace    time.Duration // on shutdown, how long live UDP sessions may keep relaying before they are cut (default 0: at once); bounded by the drain timeout
 	Obs         ObsOptions    // access log format, tracing export, rate limiting
 	ShadowDiff  int           // default shadow comparison sample percent (0 = only annotated mirrors compare)
 	// ShadowState is a file the shadow results are snapshotted to every
