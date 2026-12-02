@@ -269,7 +269,7 @@ handshake failures, session persistence hits, connection counts and the certific
 ## Limits
 
 * Rate limits are per replica; `--rate-limit-share` approximates a shared limit by division
-  and cannot be exact (see above). There is no per-backend rate limiting (circuit breaking
+  and cannot be exact (see above; for an exact limit use [shared rate limits](shared-rate-limits.md)). There is no per-backend rate limiting (circuit breaking
   limits concurrency per backend, see [resilience.md](resilience.md)).
 * Rotation is for file logs only. `copytruncate`-style rotation by an external tool is not
   supported (the file is opened append-only; use `create`-style rotation plus SIGHUP).

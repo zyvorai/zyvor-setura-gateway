@@ -27,6 +27,7 @@
 | SET017 | warning | `setura.zyvor.dev/auth` API key or basic auth password stored in clear text instead of a hash |
 | SET018 | error | `setura.zyvor.dev/auth` block or annotation is invalid, or names a rule that does not exist |
 | SET023 | error | a key under `setura.zyvor.dev/` on a rule, route, Gateway, listener, `tls.options` or an annotation is not a known Setura extension (see below) |
+| SET030 | error | direct-response, rate-limit or limits block (rule extension or annotation) is invalid or targets no rule, a direct-response rule also names backends, a redirect, a mirror or ExternalAuth, or a listener has invalid TLS version or limits settings (see [direct-response.md](direct-response.md) and [limits.md](limits.md)) |
 | SET031 | error | `setura.zyvor.dev/fault` block or annotation is invalid, has no `ttl` or `expires` (a fault must always end), or names a rule that does not exist (see [chaos.md](chaos.md)) |
 | SET019 | error | Gateway API 1.5 setting the built-in gateway refuses: malformed CORS filter, ExternalAuth without protocol or backendRef, invalid session persistence, `backendRequest` longer than `request`, BackendTLSPolicy without hostname or CA source (see [gateway-api-1-5.md](gateway-api-1-5.md)) |
 | SET020 | error | API plan file (`setura lint --plans FILE`) does not parse or validate: unknown field, undefined plan, negative quota, price without currency, bad route or method (see [metering-plans.md](metering-plans.md)) |

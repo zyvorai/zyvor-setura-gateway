@@ -13,5 +13,5 @@ make social       # re-render PNG images from assets/src (needs rsvg-convert)
 ```
 
 - Keep the probe on the Go standard library only.
-- New lint rules need a stable `SETnnn` ID, an entry in `Rules`, a README table row and a test in `internal/setura/features_test.go`.
+- New lint rules need a stable `SETnnn` ID, an entry in `Rules`, a row in `docs/lint-rules.md` and a test in `internal/setura/features_test.go`.
 - Exit codes are part of the interface: `0` passed, `1` observed failure, `2` usage or setup error.
