@@ -44,6 +44,8 @@ jobs:
         run: go test -race -count=3 ./internal/gateway
       - name: Fuzz seed regression (every seed and testdata/fuzz corpus file runs as a test)
         run: go test -count=1 -run '^Fuzz' -v ./internal/gateway ./internal/setura
+      - name: IPv6 and dual-stack L4 tests must run, not skip (SETURA_REQUIRE_IPV6=1)
+        run: make test-ipv6
       - name: Benchmark smoke (compile and run each once, no thresholds)
         run: go test ./internal/gateway -run '^$' -bench . -benchtime 1x
       - name: Load generator smoke (real binaries on loopback, no thresholds)
