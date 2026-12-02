@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -296,4 +298,71 @@ func BenchmarkWebSocketMessages(b *testing.B) {
 			}
 		}
 	})
+}
+
+// BenchmarkUDPRelay measures datagram round trips per second through a
+// UDPRoute: each client owns a socket (so its own session), sends one datagram
+// and waits for the echo, so the rate is closed-loop. The "direct" case talks
+// to the echo backend without the gateway and is the floor. Client, gateway and
+// echo share one process and one kernel. The metric is "pkts/s" (round trips,
+// so the gateway handles twice that many datagrams) and "lost" counts echoes
+// that did not arrive within 2s. For Linux numbers run it on a Linux host:
+//
+//	go test ./internal/gateway -run '^$' -bench UDPRelay -benchtime 5s -cpu 4
+func BenchmarkUDPRelay(b *testing.B) {
+	back, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { back.Close() })
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, from, err := back.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			back.WriteTo(buf[:n], from)
+		}
+	}()
+	raw := snapRes(m{gwKeyT + "gw": l4Gateway("UDP", 9001), udpKeyT + "u": l4Route("", 0, ref("echo", 1))},
+		map[string]any{"echo": back.LocalAddr().String()}, nil)
+	s := benchServer(b, raw, func(o *Options) { o.PortMap[9001] = 0; o.UDPIdle = time.Minute })
+	for _, size := range []int{64, 512} {
+		for _, target := range []string{"direct", "gateway"} {
+			b.Run(fmt.Sprintf("%s/%dB", target, size), func(b *testing.B) {
+				addr := back.LocalAddr().String()
+				if target == "gateway" {
+					addr = s.Addr(9001)
+				}
+				payload := make([]byte, size)
+				b.SetBytes(int64(size))
+				b.SetParallelism(4)
+				var lost atomic.Int64
+				b.ResetTimer()
+				b.RunParallel(func(pb *testing.PB) {
+					c, err := net.Dial("udp", addr)
+					if err != nil {
+						b.Error(err)
+						return
+					}
+					defer c.Close()
+					buf := make([]byte, 2048)
+					for pb.Next() {
+						c.SetDeadline(time.Now().Add(2 * time.Second))
+						if _, err := c.Write(payload); err != nil {
+							b.Error(err)
+							return
+						}
+						if _, err := c.Read(buf); err != nil {
+							lost.Add(1)
+						}
+					}
+				})
+				b.StopTimer()
+				b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "pkts/s")
+				b.ReportMetric(float64(lost.Load()), "lost")
+			})
+		}
+	}
 }

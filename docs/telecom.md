@@ -64,11 +64,126 @@ it can be reviewed; it is not a feature.
   may bypass the host QoS the value is meant to select. Verify with a packet
   capture before documenting any marking as working.
 
+## Worked example: a UDP and TCP service
+
+A telecom-style service that takes a UDP signalling flow and a TCP control
+flow on the same Gateway. The service name `sigsvc` and the ports are
+placeholders; the gateway treats the bytes as opaque, so this says nothing
+about any particular protocol.
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sig, namespace: core}
+spec:
+  gatewayClassName: setura
+  listeners:
+  - {name: sig-udp, protocol: UDP, port: 3868}
+  - {name: ctl-tcp, protocol: TCP, port: 5060}
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: UDPRoute
+metadata: {name: sig-udp, namespace: core}
+spec:
+  parentRefs: [{name: sig, sectionName: sig-udp}]
+  rules:
+  - backendRefs:
+    - {name: sigsvc, port: 3868, weight: 3}
+    - {name: sigsvc-canary, port: 3868, weight: 1}
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata: {name: ctl-tcp, namespace: core}
+spec:
+  parentRefs: [{name: sig, sectionName: ctl-tcp}]
+  rules:
+  - backendRefs:
+    - {name: sigsvc, port: 5060}
+```
+
+What to expect from it:
+
+- A UDP client is pinned to one backend for the life of its session (client
+  address and port); the weights apply when a session starts. A session ends
+  after `--udp-idle-timeout` without a client datagram, so set it above the
+  longest silence the protocol allows (keepalive interval) and no longer.
+- A TCP connection is one client to one backend, chosen when it opens, with
+  half-close preserved.
+- Backend health is passive (outlier detection on dial failures). There are no
+  UDP health checks, no rate limits on L4 listeners, and one route per
+  listener (the oldest wins).
+- For a rolling upgrade set `--udp-drain-grace` (see [restarts](restarts.md))
+  so live UDP sessions are not cut at the first signal.
+- Check the result with `setura why` and the metrics named under Operations.
+
+## Sizing
+
+- **Session cap.** One UDP listener holds at most 65536 sessions (the
+  constant `maxUDPSessions`). It is not configurable. A new client address
+  beyond that is dropped and counted in `setura_gateway_l4_failures_total`
+  with protocol `UDP`.
+- **Occupancy.** Sessions alive are roughly the rate of new client address
+  and port pairs times `--udp-idle-timeout`. At the default 30 s, 2000 new
+  clients per second would fill the table. Clients behind a NAT or that
+  change source port per request count once per port. Lowering the idle
+  timeout is the only tuning knob today; watch `setura_gateway_udp_sessions_open`
+  against 65536.
+- **File descriptors.** Each session holds one connected UDP socket to the
+  backend. The process file descriptor limit (`ulimit -n`, the container
+  runtime default) must exceed the sessions you expect plus the TCP and HTTP
+  connections; the default of many container runtimes is lower than 65536.
+- **Memory.** Each session runs a goroutine with a 64 KiB read buffer
+  (`maxUDPDatagram`), so a full table is about 4 GiB of buffers before
+  anything else. This is read from the code, not measured; size the memory
+  limit from a measured `setura_gateway_udp_sessions_open` and the process
+  RSS in your own load test, and treat 65536 sessions as needing several GiB.
+  Shrinking the per-session buffer is a candidate change, not done.
+- A UDP listener has one read loop, so one core handles the inbound datagrams
+  of a listener; spread load over several listeners and ports if a single core
+  is the limit.
+
+## CPU manager and hugepages
+
+These are Kubernetes settings guidance, not features of the gateway, and
+none of it has been measured with this gateway.
+
+- **CPU manager.** The gateway is a Go process, which scales its worker
+  threads to the CPUs it sees. For stable latency, request whole CPUs with
+  requests equal to limits (Guaranteed QoS) on a node whose kubelet runs the
+  `static` CPU manager policy, so the pod gets exclusive cores. Set
+  `GOMAXPROCS` to that integer (or use a Go release that honours the cgroup
+  CPU limit), otherwise the runtime may start more threads than there are
+  cores and be throttled. `setura gateway install --resources` sets requests
+  and limits ([install options](install-options.md)).
+- **NUMA.** With the `static` policy and the Topology Manager
+  (`single-numa-node` or `best-effort`), the pod's cores and a NIC on the same
+  node can be aligned. Without a measurement on your hardware, do not
+  assume it helps.
+- **Hugepages.** The gateway uses ordinary kernel sockets and Go-managed
+  memory. It does not use DPDK or any hugepage-backed buffer, so requesting
+  hugepages for it gains nothing; hugepages matter for the DPDK data-plane
+  workloads that run beside it, not for the gateway.
+
 ## Performance
 
 The only published numbers are from a loaded Mac ([performance](performance.md)).
 No throughput or latency figure exists for Linux, for the UDP path at high
 packet rates, or for telecom hardware. Do not infer one.
+
+To produce a Linux figure, run the UDP relay benchmark on the host you care
+about, on a quiet machine, and record the kernel, CPU, Go version and load:
+
+```sh
+go test ./internal/gateway -run '^$' -bench UDPRelay -benchtime 5s -count 5 -cpu 4
+```
+
+`BenchmarkUDPRelay` reports `pkts/s` (echo round trips per second, so the
+gateway handles twice that many datagrams) for 64 and 512 byte payloads, with
+a `direct` case without the gateway as the floor, and `lost` echoes. It is a
+closed loop, with client, gateway and echo in one process and over loopback,
+so it shows the cost of the relay in this process, not NIC or network limits
+and not a capacity claim. Open-loop pps at line rate needs an external
+generator and has not been run.
 
 ## Not tested
 
