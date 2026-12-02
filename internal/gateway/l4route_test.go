@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"io"
 	"net"
 	"strings"
@@ -225,4 +226,70 @@ func TestUDPRouteSessionsAndIdleTimeout(t *testing.T) {
 	if c := cond(s.Status().Routes["UDPRoute/t/u"].Parents[0].Conditions, "Accepted"); c.Status != "True" {
 		t.Errorf("UDPRoute Accepted: %+v", c)
 	}
+}
+
+func TestUDPDrainGrace(t *testing.T) {
+	back, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { back.Close() })
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, from, err := back.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			back.WriteTo(buf[:n], from)
+		}
+	}()
+	res := m{gwKeyT + "gw": l4Gateway("UDP", 9003), udpKeyT + "u": l4Route("", 0, ref("b", 1))}
+	s := startServer(t, snapRes(res, map[string]any{"b": back.LocalAddr().String()}, nil), func(o *Options) {
+		o.PortMap[9003] = 0
+		o.UDPIdle = 5 * time.Second
+		o.UDPGrace = 600 * time.Millisecond
+	})
+	dial := func() *net.UDPConn {
+		raddr, _ := net.ResolveUDPAddr("udp", s.Addr(9003))
+		c, err := net.DialUDP("udp", nil, raddr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	echo := func(c *net.UDPConn, msg string) bool {
+		c.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+		c.Write([]byte(msg))
+		buf := make([]byte, 16)
+		n, err := c.Read(buf)
+		return err == nil && string(buf[:n]) == msg
+	}
+	old := dial()
+	defer old.Close()
+	if !echo(old, "a") {
+		t.Fatal("no echo before drain")
+	}
+	s.mu.Lock()
+	bp := s.ports[9003]
+	s.mu.Unlock()
+	go bp.udp.drain(context.Background(), s.opts.UDPGrace)
+	waitFor(t, "draining", func() bool {
+		bp.udp.mu.Lock()
+		defer bp.udp.mu.Unlock()
+		return bp.udp.draining
+	})
+	if !echo(old, "b") {
+		t.Error("an existing session must keep relaying during the grace")
+	}
+	nc := dial()
+	defer nc.Close()
+	if echo(nc, "new") {
+		t.Error("a new client must be refused during the grace")
+	}
+	waitFor(t, "grace end closes the port", func() bool {
+		bp.udp.mu.Lock()
+		defer bp.udp.mu.Unlock()
+		return bp.udp.closed
+	})
 }

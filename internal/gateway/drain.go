@@ -67,6 +67,10 @@ func (s *Server) drainPorts(ctx context.Context) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if bp.udp != nil {
+				bp.udp.drain(ctx, s.opts.UDPGrace)
+				return
+			}
 			bp.shutdown(ctx)
 		}()
 	}
