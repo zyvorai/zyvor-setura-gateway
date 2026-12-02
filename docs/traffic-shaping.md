@@ -18,7 +18,7 @@ or a block turns it on. Shared rate limits have their own page:
 
 ```
 setura gateway run --config gw.json --compress
-setura gateway run --config gw.json --compress --compress-types 'text/*,application/json' --compress-min-size 2KB --compress-level 4
+setura gateway run --config gw.json --compress --compress-types 'text/*,application/json' --compress-min-size 2KB --compress-level 4 --compress-encodings gzip
 ```
 
 or per rule or listener, which overrides the flags (rule over listener over gateway):

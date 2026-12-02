@@ -35,6 +35,7 @@ conclusions from any rate.
 * `scripts/loadtest.sh`: starts `setura echo` backends and `setura gateway run`, drives them with
   `setura load`, samples process RSS with `ps` each second, and optionally (`--profile`) writes
   `cpu.pprof` and `heap.pprof`. Inspect with `go tool pprof bin/setura cpu.pprof`.
+* `go test ./internal/gateway -run '^$' -bench UDPRelay`: the UDP relay benchmark (64 and 512 byte datagrams, with a direct floor). No result from it is published here; see [telecom](telecom.md#performance) for what it does and does not show.
 * Fuzz targets: see [Fuzzing](#fuzzing).
 
 ## Findings and fixes

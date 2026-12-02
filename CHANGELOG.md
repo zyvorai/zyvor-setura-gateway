@@ -2,7 +2,18 @@
 
 ## Unreleased
 
+### Breaking-ish change: a Gateway address the host does not own stops serving
+
+A Gateway with exactly one `IPAddress` in `spec.addresses` now binds all of its listeners (TCP, UDP and HTTP) to that address instead of `--bind`. Before, the address was only reported in `status.addresses` and the listeners kept `--bind`. So a Gateway whose single `IPAddress` is **not on the host or pod** (typically a LoadBalancer IP) now reports `Programmed=False` with reason `AddressNotAssigned` and **does not serve**. Check your Gateways before upgrading: `kubectl get gateway -A -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.addresses}{"\n"}{end}'`, and remove the entry unless the pod owns the address (for example with `--host-network`). Several `IPAddress` entries and `Hostname` entries are still reported only. A type other than `IPAddress` or `Hostname`, or an address that does not parse, gives `Accepted=False` `UnsupportedAddress`. One port on two Gateways with different addresses is a listener `Conflicted` with reason `AddressConflict`. Binding to a network device (`SO_BINDTODEVICE`, VRF) is not supported. Tests: `internal/gateway/bindaddr_test.go`. See [telecom](docs/telecom.md#addressing).
+
 ### Added
+
+- **Telecom documentation and L4 IPv6 tests.** `docs/telecom.md` states what is supported, refused and untested (SCTP is refused, GTP, Diameter and SIP are opaque bytes, no DSCP marking), with a worked UDPRoute and TCPRoute example and sizing notes (65536 UDP sessions per listener, file descriptors, memory read from the code and not measured). TCP and UDP listeners on IPv6 and a dual-stack `::` TCP listener are covered by `internal/gateway/l4ipv6_test.go`.
+- **`--udp-drain-grace DUR`.** Opt in (default 0): on shutdown, live UDP sessions keep relaying for up to `DUR` while new clients are refused. See `docs/restarts.md`.
+- **CI requires the IPv6 tests to run.** `make test-ipv6` sets `SETURA_REQUIRE_IPV6=1`, so those tests fail instead of skipping on CI.
+- **`BenchmarkUDPRelay`.** A UDP relay benchmark in `internal/gateway`. No result is published; see `docs/telecom.md`.
+- **DSCP marking is documented as a design only.** Nothing sets `IP_TOS` or `IPV6_TCLASS`.
+- **Gateway address binding** (see the change above) and the `AddressNotAssigned`, `AddressConflict` and `UnsupportedAddress` reasons.
 
 - **Backends without endpoints are visible.** Metric `setura_gateway_backend_endpoints{backend}` and the alert `SeturaGatewayBackendNoEndpoints` (no ready endpoint for 5 minutes), in `gateway install --with-monitoring` and the chart, with a runbook section.
 - **A shared session persistence key in a cluster.** `gateway install --session-key-secret NAME` (chart: `sessionKeySecret`) gives every replica the signing key from an existing Secret, so sessions survive rollouts and work on any replica. Without one, a route with session persistence now says so in its `Accepted` condition and in `setura why`, and a key under 32 bytes is logged.

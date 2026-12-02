@@ -123,9 +123,11 @@ A route or policy that the gateway refuses never stops the rest from serving: it
   namespace.
 * `spec.addresses` (IPAddress and Hostname) are reported in `status.addresses` and win over the
   install Service's addresses; an unsupported type gives `Accepted=False` `UnsupportedAddress`
-  and `Programmed=False` `AddressNotUsable`. Exactly one `IPAddress` entry is also the address the Gateway's listeners bind
-  (default `--bind`); an address the host does not own gives `Programmed=False`
-  `AddressNotAssigned`. See [telecom](telecom.md#addressing) for the details and limits.
+  and `Programmed=False` `AddressNotUsable`. Exactly one `IPAddress` entry is also the address the
+  Gateway's listeners bind (default `--bind`). **An address the host does not own gives
+  `Programmed=False` `AddressNotAssigned` and the Gateway's listeners stop serving** (before,
+  the address was only reported and the listeners kept `--bind`). Several IPs, and Hostname
+  entries, are reported but not bound. See [telecom](telecom.md#addressing) for the details and limits.
 * Selectors (`allowedRoutes.namespaces`, `allowedListeners.namespaces`) evaluate `matchLabels`
   and `matchExpressions` with In, NotIn, Exists and DoesNotExist; an unknown operator fails
   closed.

@@ -16,6 +16,7 @@
 - [Built-in gateway](builtin-gateway.md): listeners, matching, filters, hot reload, Kubernetes mode, honest limits.
 - [GRPCRoute and TLSRoute](grpc-tls-routes.md): gRPC over h2c and h2, TLS passthrough by SNI.
 - [Resilience](resilience.md): retries, outlier ejection, health checks.
+- [Telecom and carrier use](telecom.md): TCP and UDP routes, IPv6, binding a Gateway to an address, sizing, what is unsupported or untested.
 - [Restarts and upgrades](restarts.md): graceful shutdown, rollouts without dropped requests, running replicas, what can still fail.
 - [Certificates and edge protocols](certificates.md): ACME, certificate reload, PROXY protocol, h2c upstreams, Alt-Svc.
 - [HTTP/3](http3.md): why the gateway does not serve it, and the edge-proxy recommendation.
