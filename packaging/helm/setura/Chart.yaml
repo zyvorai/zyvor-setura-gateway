@@ -2,8 +2,8 @@ apiVersion: v2
 name: setura
 description: Zyvor Setura built-in Gateway API controller and data plane (one static binary, no Envoy)
 type: application
-version: 0.6.0
-appVersion: "0.6.0"
+version: 0.9.1
+appVersion: "0.9.1"
 home: https://github.com/zyvorai/zyvor-setura-gateway
 sources:
   - https://github.com/zyvorai/zyvor-setura-gateway
