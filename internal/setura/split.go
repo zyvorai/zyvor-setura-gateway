@@ -360,6 +360,7 @@ func runSplit(fs *flag.FlagSet, rest []string, stdout, stderr io.Writer) (int, e
 	}
 	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "setura split: expected URL")
+		exampleHint(stderr, "split")
 		return 2, usageError{"URL"}
 	}
 	grpcMode := *useGRPC || *grpcMethod != ""

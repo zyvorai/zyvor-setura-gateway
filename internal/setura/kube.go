@@ -13,9 +13,54 @@ import (
 )
 
 // kubectlError reports a failed or timed-out kubectl invocation.
-type kubectlError struct{ msg string }
+type kubectlError struct {
+	msg string
+	// offline is set when the cluster could not be reached at all, so the caller can say what still works.
+	offline bool
+}
 
 func (e *kubectlError) Error() string { return e.msg }
+
+// offlineHint tells a user with no reachable cluster what still works.
+const offlineHint = "Next: point kubectl at a cluster (`kubectl config current-context`, `kubectl get nodes`), or work offline with a saved snapshot (`setura lint --snapshot FILE`, `setura map --snapshot FILE`) or `setura gateway up examples/builtin-demo.json`."
+
+// newKubectlError turns kubectl's stderr into one tidy message: client-go's repeated log lines
+// (one per API group it tried) are dropped, and an unreachable cluster is flagged.
+func newKubectlError(errs, fallback string) *kubectlError {
+	msg, offline := cleanKubectlStderr(errs)
+	if msg == "" {
+		msg = fallback
+	}
+	return &kubectlError{msg, offline}
+}
+
+// cleanKubectlStderr drops klog lines and duplicates, and reports whether the cluster looks
+// unreachable.
+func cleanKubectlStderr(errs string) (string, bool) {
+	var keep []string
+	seen := map[string]bool{}
+	unreachable := false
+	for _, l := range strings.Split(strings.TrimSpace(errs), "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		low := strings.ToLower(l)
+		if strings.Contains(low, "connection refused") || strings.Contains(low, "unable to connect") ||
+			strings.Contains(low, "no configuration has been provided") || strings.Contains(low, "i/o timeout") ||
+			strings.Contains(low, "was refused") {
+			unreachable = true
+		}
+		if len(l) > 6 && l[0] == 'E' && l[5] == ' ' && strings.Contains(l, "memcache.go") { // klog line
+			continue
+		}
+		if !seen[l] {
+			seen[l] = true
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep, "\n"), unreachable
+}
 
 // ExecFunc runs a command and returns stdout, stderr and the exit code.
 type ExecFunc func(args []string) (stdout, stderr string, code int, err error)
@@ -28,7 +73,7 @@ func defaultExec(args []string) (string, string, int, error) {
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return "", "", -1, &kubectlError{"kubectl timed out after 20s"}
+		return "", "", -1, &kubectlError{"kubectl timed out after 20s", true}
 	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
@@ -62,14 +107,13 @@ func (c *Cluster) Get(namespace, resource string, options ...string) (any, error
 	args = append(args, "-o", "json", "--request-timeout=10s")
 	out, errs, code, err := c.Exec(args)
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, &kubectlError{"kubectl is not installed or not on PATH", true}
+		}
 		return nil, err
 	}
 	if code != 0 {
-		msg := strings.TrimSpace(errs)
-		if msg == "" {
-			msg = "kubectl get " + resource + " failed"
-		}
-		return nil, &kubectlError{msg}
+		return nil, newKubectlError(errs, "kubectl get "+resource+" failed")
 	}
 	var v any
 	if err := json.Unmarshal([]byte(out), &v); err != nil {
@@ -252,4 +296,10 @@ func (c *Cluster) Inspect(namespace, route string) (obj, error) {
 		}
 	}
 	return obj{"namespace": namespace, "route": route, "generation": generation, "parents": parents, "backends": backends}, nil
+}
+
+// tidyDetail is a kubectl stderr reduced to its distinct non-log lines, for a one-line detail.
+func tidyDetail(errs string) string {
+	msg, _ := cleanKubectlStderr(errs)
+	return msg
 }

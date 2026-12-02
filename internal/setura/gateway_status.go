@@ -239,7 +239,7 @@ func (c *Cluster) listAll(namespace, resource string, optional bool) ([]any, err
 		var code int
 		out, errs, code, err = c.Exec(args)
 		if err == nil && code != 0 {
-			err = &kubectlError{strings.TrimSpace(errs)}
+			err = newKubectlError(errs, "kubectl get "+resource+" failed")
 		}
 		if err == nil {
 			err = unmarshalObj(out, &m)

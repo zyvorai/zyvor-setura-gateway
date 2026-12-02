@@ -186,6 +186,7 @@ func runBench(fs *flag.FlagSet, rest []string, stdout, stderr io.Writer) (int, e
 	}
 	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "setura bench: expected URL")
+		exampleHint(stderr, "bench")
 		return 2, usageError{"URL"}
 	}
 	n := *requests

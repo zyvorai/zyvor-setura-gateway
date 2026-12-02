@@ -52,7 +52,7 @@ func Doctor(c *Cluster, namespace, proxy string) (obj, error) {
 		}
 		ok = ok && state == "allowed"
 		checks = append(checks, obj{"namespace": ch.ns, "verb": ch.verb, "resource": ch.resource,
-			"subresource": ch.sub, "state": state, "detail": strings.TrimSpace(errs)})
+			"subresource": ch.sub, "state": state, "detail": tidyDetail(errs)})
 	}
 	return obj{"ok": ok, "checks": checks}, nil
 }

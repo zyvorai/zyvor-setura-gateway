@@ -77,7 +77,7 @@ func listContexts(injected *Cluster) ([]string, error) {
 		if msg == "" {
 			msg = "kubectl config get-contexts failed"
 		}
-		return nil, &kubectlError{msg}
+		return nil, &kubectlError{msg: msg}
 	}
 	var names []string
 	for _, l := range strings.Split(out, "\n") {
@@ -216,7 +216,11 @@ func runMulti(injected *Cluster, names []string, cmd string, rest []string, stdo
 			var v any
 			switch {
 			case code == 2:
-				res.err = strings.TrimPrefix(strings.TrimSpace(eb.String()), "setura: ")
+				msg := eb.String()
+				if i := strings.Index(msg, "\n  Next:"); i >= 0 { // advice for a person at a terminal, not per-context data
+					msg = msg[:i]
+				}
+				res.err = strings.TrimPrefix(strings.TrimSpace(msg), "setura: ")
 				if res.err == "" {
 					res.err = "failed with exit code 2"
 				}

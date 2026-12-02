@@ -348,6 +348,7 @@ func parseWatchFileVars(path string, vars *Vars) ([]ProbeOptions, error) {
 func runWatch(w *watcher, ctx context.Context, listen string, allowRemote bool, historyPath string, stderr io.Writer) (int, error) {
 	if len(w.targets) == 0 {
 		fmt.Fprintln(stderr, "setura watch: expected URL... or --file FILE")
+		exampleHint(stderr, "watch")
 		return 2, usageError{"targets"}
 	}
 	if w.interval < minWatchInterval {
