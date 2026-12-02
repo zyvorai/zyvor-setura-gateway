@@ -30,7 +30,7 @@ func TestKubernetesGatewayAPI15(t *testing.T) {
 	api := newFakeAPI(t)
 	api.seed(up.addr())
 	api.put("gateways", "infra", "edge", m{"spec": m{"gatewayClassName": "setura",
-		"addresses":        l{m{"type": "IPAddress", "value": "203.0.113.50"}},
+		"addresses":        l{m{"type": "IPAddress", "value": "127.0.0.1"}},
 		"allowedListeners": m{"namespaces": m{"from": "All"}},
 		"listeners": l{
 			m{"name": "web", "protocol": "HTTP", "port": 8080, "allowedRoutes": m{"namespaces": m{"from": "All"}}},
@@ -118,7 +118,7 @@ func TestKubernetesGatewayAPI15(t *testing.T) {
 	}
 	gw := api.get("gateways", "infra", "edge")["status"].(m)
 	addrs, _ := json.Marshal(gw["addresses"])
-	if !strings.Contains(string(addrs), "203.0.113.50") || gw["attachedListenerSets"].(float64) != 1 {
+	if !strings.Contains(string(addrs), "127.0.0.1") || gw["attachedListenerSets"].(float64) != 1 {
 		t.Errorf("gateway status: addresses %s attachedListenerSets %v", addrs, gw["attachedListenerSets"])
 	}
 	if st, _ := api.get("tcproutes", "shop", "raw")["status"].(m); st == nil {

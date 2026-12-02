@@ -202,6 +202,29 @@ func l4Proto(proto string) string {
 	return ""
 }
 
+// BindAddr returns the IP address the Gateway's listeners bind, from the
+// IPAddress entries of spec.addresses, or "" when none is set (the listeners
+// then bind --bind). An IPAddress entry with an empty value asks for "any" and
+// sets nothing; Hostname entries only describe how the Gateway is reached and
+// are reported in status, not bound. Several IP addresses are reported in
+// status but not bound (a port holds one socket): the listeners keep --bind. The error is the first unsupported entry,
+// worded for the Accepted condition (reason UnsupportedAddress).
+func (g *Gateway) BindAddr() (string, error) {
+	var ips []string
+	for _, a := range g.Addresses {
+		if err := validAddress(a); err != nil {
+			return "", err
+		}
+		if (a.Type == "" || a.Type == "IPAddress") && a.Value != "" {
+			ips = append(ips, a.Value)
+		}
+	}
+	if len(ips) == 1 {
+		return ips[0], nil
+	}
+	return "", nil
+}
+
 // validAddress reports whether a Gateway spec.addresses entry is something
 // the gateway can report: an IP address or a hostname (value may be empty,
 // meaning "any address of this type").

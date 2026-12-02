@@ -39,9 +39,18 @@ type Table struct {
 type PortGroup struct {
 	Port        int
 	TLS         bool
+	Bind        string // IP address from the Gateway's spec.addresses; "" binds --bind
 	Passthrough bool   // raw TCP listener for TLS passthrough (TLSRoute)
 	L4          string // "TCP" or "UDP" for plain layer 4 listeners (TCPRoute, UDPRoute)
 	Listeners   []*RTListener
+}
+
+// bindLabel names a bind address for messages.
+func bindLabel(a string) string {
+	if a == "" {
+		return "the default --bind address"
+	}
+	return a
 }
 
 // owner names a listener and its Gateway (or ListenerSet) for messages.
@@ -55,6 +64,8 @@ func (l *RTListener) owner() string {
 // RTListener is a resolved listener.
 type RTListener struct {
 	GW         *Gateway
+	AddrErr    string // the Gateway's spec.addresses cannot be bound: why
+	Bind       string // the Gateway's bind address, "" for --bind
 	L          Listener
 	Key        string
 	Host       string
@@ -389,13 +400,20 @@ func BuildTable(cfg *Config) *Table {
 	hostSeen := map[string]*RTListener{}
 	for _, gw := range gws {
 		names := map[string]bool{}
+		bind, bindBad := gw.BindAddr()
 		for _, ent := range t.listenersOf(gw) {
 			spec := ent.L
-			l := &RTListener{GW: gw, L: spec, LS: ent.LS, Key: ent.key(gw), Host: strings.ToLower(spec.Hostname),
+			l := &RTListener{GW: gw, L: spec, LS: ent.LS, Key: ent.key(gw), Bind: bind, Host: strings.ToLower(spec.Hostname),
 				Accepted: fact{true, "Accepted", ""}, Resolved: fact{true, "ResolvedRefs", ""}, Conflicted: fact{false, "NoConflicts", ""}}
 			l.L.Protocol = strings.ToUpper(spec.Protocol)
 			t.Listeners = append(t.Listeners, l)
 			proto := l.L.Protocol
+			if bindBad != nil {
+				// The Gateway's own Accepted condition carries UnsupportedAddress
+				// (extraStatus); its listeners are not served.
+				l.AddrErr = bindBad.Error()
+				continue
+			}
 			switch {
 			case names[ent.key(gw)]:
 				l.Accepted = fact{false, "Invalid", "listener name is declared more than once"}
@@ -423,6 +441,10 @@ func BuildTable(cfg *Config) *Table {
 			}
 			if prev, ok := portProto[spec.Port]; ok && prev.L.Protocol != proto {
 				l.Conflicted = fact{true, "ProtocolConflict", fmt.Sprintf("port %d already serves %s through %s; a port carries one protocol, so give this listener another port", spec.Port, prev.L.Protocol, prev.owner())}
+				continue
+			}
+			if prev, ok := portProto[spec.Port]; ok && prev.Bind != l.Bind {
+				l.Conflicted = fact{true, "AddressConflict", fmt.Sprintf("port %d is already bound on %s by %s; a port binds one address, so give this listener another port or the same Gateway address", spec.Port, bindLabel(prev.Bind), prev.owner())}
 				continue
 			}
 			shape := fmt.Sprintf("%d/%s/%s", spec.Port, proto, l.Host)
@@ -453,7 +475,7 @@ func BuildTable(cfg *Config) *Table {
 			}
 			pg := t.Ports[spec.Port]
 			if pg == nil {
-				pg = &PortGroup{Port: spec.Port, TLS: proto == "HTTPS", Passthrough: proto == "TLS", L4: l4Proto(proto)}
+				pg = &PortGroup{Port: spec.Port, Bind: l.Bind, TLS: proto == "HTTPS", Passthrough: proto == "TLS", L4: l4Proto(proto)}
 				t.Ports[spec.Port] = pg
 			}
 			pg.Listeners = append(pg.Listeners, l)

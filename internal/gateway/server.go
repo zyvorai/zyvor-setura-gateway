@@ -130,6 +130,7 @@ type boundPort struct {
 	udp  *udpProxy    // UDP listener; ln and srv are nil then
 	kind string
 	cl   *connLimiter // connection limits of a TCP port
+	bind string       // PortGroup.Bind the socket was opened with
 }
 
 // Server is the built-in gateway data plane.
@@ -292,7 +293,11 @@ func (s *Server) Status() *StatusDoc { return s.status.Load() }
 func (s *Server) Stats() *Stats { return s.stats }
 
 func (s *Server) startPort(spec int, pg *PortGroup) error {
-	addr := net.JoinHostPort(s.opts.Bind, strconv.Itoa(s.actualPort(spec)))
+	host := s.opts.Bind
+	if pg.Bind != "" {
+		host = pg.Bind // the Gateway's spec.addresses
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(s.actualPort(spec)))
 	if pg.L4 == "UDP" {
 		pc, err := net.ListenPacket("udp", addr)
 		if err != nil {
@@ -441,7 +446,7 @@ func (s *Server) Apply(ld *Loaded) error {
 	sort.Ints(specPorts)
 	for _, p := range specPorts {
 		pg := t.Ports[p]
-		if bp := s.ports[p]; bp != nil && (bp.tls != pg.TLS || (bp.raw != nil) != (pg.Passthrough || pg.L4 == "TCP") || (bp.udp != nil) != (pg.L4 == "UDP") || (bp.kind != "" && bp.kind != pg.kind())) {
+		if bp := s.ports[p]; bp != nil && (bp.tls != pg.TLS || (bp.raw != nil) != (pg.Passthrough || pg.L4 == "TCP") || (bp.udp != nil) != (pg.L4 == "UDP") || (bp.kind != "" && bp.kind != pg.kind()) || bp.bind != pg.Bind) {
 			s.closePort(bp)
 			delete(s.ports, p)
 		}
@@ -450,6 +455,8 @@ func (s *Server) Apply(ld *Loaded) error {
 				for _, l := range pg.Listeners {
 					bindErr[l.Key] = err.Error()
 				}
+			} else {
+				s.ports[p].bind = pg.Bind
 			}
 		}
 	}
