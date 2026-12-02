@@ -19,6 +19,8 @@
 - [Restarts and upgrades](restarts.md): graceful shutdown, rollouts without dropped requests, running replicas, what can still fail.
 - [Certificates and edge protocols](certificates.md): ACME, certificate reload, PROXY protocol, h2c upstreams, Alt-Svc.
 - [HTTP/3](http3.md): why the gateway does not serve it, and the edge-proxy recommendation.
+- [Gateway API 1.5 and later](gateway-api-1-5.md): CORS, ExternalAuth, BackendTLSPolicy, session persistence, ListenerSet, TCPRoute and UDPRoute.
+- [Top, init and doctor](top-init-doctor.md): live terminal view, config scaffolder, health check.
 - [Traffic security](security.md): JWT, API keys, basic auth, address lists, client certificates, OCSP stapling, admin token.
 - [Observability](observability.md): access logs, rotation, tracing, OTLP (HTTP and gRPC), log sinks, rate limiting, `/metrics`, Grafana and alerts.
 - [Netra](netra.md): scrape the gateway from Netra, the metric contract. [SLOs](slo.md): burn rates. [Runbooks](runbooks.md): one section per alert.
