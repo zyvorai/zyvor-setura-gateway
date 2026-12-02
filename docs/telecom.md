@@ -25,7 +25,9 @@ claim.
   relay to IPv6 backends, and a TCP listener bound to `::` answers IPv4 and
   IPv6 clients. These are covered by `internal/gateway/l4ipv6_test.go`. The
   tests skip where the host has no IPv6 loopback, and the dual-stack test
-  skips where the host does not accept IPv4 on an IPv6 wildcard socket.
+  skips where the host does not accept IPv4 on an IPv6 wildcard socket. CI
+  sets `SETURA_REQUIRE_IPV6=1` (`make test-ipv6`), which turns a skip into a
+  failure, so on CI they must run.
 - **Binding a Gateway to an address (separating interfaces):** a Gateway
   with exactly one `IPAddress` entry in `spec.addresses` binds all of its
   listeners, TCP, UDP and HTTP, to that IPv4 or IPv6 address; a Gateway
@@ -35,7 +37,11 @@ claim.
   bound on one address only, and the later Gateway's listener is
   `Conflicted` with reason `AddressConflict`. The address must belong to the host; otherwise the
   listener is `PortUnavailable` and the Gateway `Programmed=False` with
-  reason `AddressNotAssigned`. A type other than `IPAddress` or `Hostname`,
+  reason `AddressNotAssigned`. **This is a behaviour change:** releases
+  before it reported a single `IPAddress` in status and kept serving on
+  `--bind`, so a Gateway whose address is not on the host (a LoadBalancer IP
+  in a pod, say) now stops serving; remove the entry or bind the address on
+  the host. A type other than `IPAddress` or `Hostname`,
   or an IPAddress that does not parse, gives `Accepted=False`
   `UnsupportedAddress` and the Gateway's listeners are not served. This is
   covered by `internal/gateway/bindaddr_test.go`; the 127.0.0.2 test needs a

@@ -173,7 +173,7 @@ refused; with `--force` it is served as a backend without ready endpoints. A Set
 | TCPRoute, UDPRoute (TCP and UDP listeners, weighted backends, TCP half-close, UDP session table with idle timeout) | Supported, see [gateway-api-1-5](gateway-api-1-5.md) |
 | ListenerSet attachment (`allowedListeners`, routes through `parentRef` kind ListenerSet) | Supported |
 | Gateway status `addresses` (from the install Service) | Supported, see Kubernetes controller mode |
-| Gateway `spec.addresses` (IPAddress and Hostname reported in status; no address is assigned or bound) | Supported as reporting only |
+| Gateway `spec.addresses`: IPAddress and Hostname are reported in status; exactly one `IPAddress` is also the address the Gateway's listeners bind (default `--bind`), and an address the host does not own gives `Programmed=False`, `AddressNotAssigned`, with the listeners not serving | Supported, see [telecom](telecom.md#addressing). Several IPs and `Hostname` entries are reported only; no address is assigned; `SO_BINDTODEVICE` and VRF binding are not supported |
 | Per-Gateway load balancer provisioning | Not implemented |
 
 ## Kubernetes controller mode
@@ -202,7 +202,7 @@ converged cluster sees no writes and drift is repaired on the next event or resy
   ConfigMaps for that (`install` grants it); without it the relist is the only refresh. `--poll` restores the old behaviour
   (reload every `--interval`, default 5 s) and uses no watch requests.
 * **Leader election.** With `--leader-elect` the replicas contend for a
-  `coordination.k8s.io/v1` Lease (`--lease-name`, `--lease-namespace`, `--lease-duration`
+  `coordination.k8s.io/v1` Lease (`--lease-identity`, `--lease-name`, `--lease-namespace`, `--lease-duration`
   15 s, `--lease-renew-deadline` 10 s, `--lease-retry-period` 2 s). Only the holder writes
   status and patches the Service; every replica keeps serving traffic. A leader that cannot
   renew for the renew deadline, or sees another holder, steps down; on shutdown it releases
@@ -264,7 +264,11 @@ without touching what the client sees: see [shadow.md](shadow.md), the
   Service with ports 80 and 443; use `--expose-gateway-ports` (or add ports yourself) for
   other listener ports, and remember `--port-offset 8000` maps spec ports below 1024. All
   Gateways of the class share one process, so listeners with the same port merge into one
-  socket. Gateway `spec.addresses` are reported in status but never bound or assigned. UDP
+  socket, unless the Gateways name different `spec.addresses` IPs: one port binds one address, so
+  the later Gateway's listener is `Conflicted` (`AddressConflict`). A Gateway whose single
+  `IPAddress` is not on the pod (a LoadBalancer IP, say) stops serving with `AddressNotAssigned`:
+  leave `spec.addresses` out unless the pod owns the address (for example with `hostNetwork`). No
+  address is assigned by the gateway. UDP
   listener ports are not added to the Service by `--expose-gateway-ports` (TCP ports are); add
   them yourself.
 * One status `generation` in file mode is the reload counter (snapshot files have no
