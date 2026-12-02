@@ -8,6 +8,7 @@ A Gateway with exactly one `IPAddress` in `spec.addresses` now binds all of its 
 
 ### Added
 
+- **`--udp-max-sessions N` and UDP drop metrics.** The per-listener UDP session cap (default 65536, unchanged) is now tunable up to 1048576. New `setura_gateway_udp_sessions_dropped_total{reason="full|draining"}` counts refused new clients and `setura_gateway_udp_sessions_max` reports the cap. Negative `--udp-idle-timeout`, `--udp-drain-grace` and `--udp-max-sessions` are now startup errors instead of being silently ignored. See `docs/telecom.md#sizing`.
 - **Telecom documentation and L4 IPv6 tests.** `docs/telecom.md` states what is supported, refused and untested (SCTP is refused, GTP, Diameter and SIP are opaque bytes, no DSCP marking), with a worked UDPRoute and TCPRoute example and sizing notes (65536 UDP sessions per listener, file descriptors, memory read from the code and not measured). TCP and UDP listeners on IPv6 and a dual-stack `::` TCP listener are covered by `internal/gateway/l4ipv6_test.go`.
 - **`--udp-drain-grace DUR`.** Opt in (default 0): on shutdown, live UDP sessions keep relaying for up to `DUR` while new clients are refused. See `docs/restarts.md`.
 - **CI requires the IPv6 tests to run.** `make test-ipv6` sets `SETURA_REQUIRE_IPV6=1`, so those tests fail instead of skipping on CI.

@@ -12,7 +12,7 @@ claim.
 | HTTP/1.1, HTTP/2, gRPC, gRPC-web | Supported | [protocols](protocols.md), [gRPC and TLS routes](grpc-tls-routes.md). Service-based interfaces that use HTTP/2 (for example 5G core SBA) are plain HTTP/2 to the gateway |
 | TLS termination, TLS passthrough, mTLS | Supported | [limits](limits.md), [mTLS](mtls.md), [client certificate authorization](client-cert-authz.md). Minimum and maximum TLS version are flags |
 | TCP (opaque) | Supported | `TCPRoute`: one connection per client, weighted backends, half-close preserved ([TCP and UDP routes](gateway-api-1-5.md#tcproute-and-udproute)) |
-| UDP (opaque) | Supported | `UDPRoute`: a session per client address, idle timeout `--udp-idle-timeout`, at most 65536 sessions; further clients are dropped |
+| UDP (opaque) | Supported | `UDPRoute`: a session per client address, idle timeout `--udp-idle-timeout`, at most 65536 sessions by default (`--udp-max-sessions`); further clients are dropped |
 | PROXY protocol v1 and v2 | Supported | Accepted on TCP listeners from configured networks and optionally sent to a backend; IPv4 and IPv6 ([certificates and edge protocols](certificates.md#proxy-protocol)) |
 | SCTP | Not supported | A listener with protocol `SCTP` is refused with `Accepted=False`, reason `UnsupportedProtocol` |
 | GTP-U, GTP-C, Diameter, SIP, DNS as a protocol | Not understood | The gateway has no parser for them. Over UDP or TCP they pass as opaque bytes through a `UDPRoute` or `TCPRoute`; nothing has been tested with such traffic, so treat that as unverified |
@@ -145,16 +145,24 @@ What to expect from it:
 
 ## Sizing
 
-- **Session cap.** One UDP listener holds at most 65536 sessions (the
-  constant `maxUDPSessions`). It is not configurable. A new client address
-  beyond that is dropped and counted in `setura_gateway_l4_failures_total`
-  with protocol `UDP`.
+- **Session cap.** One UDP listener holds at most 65536 sessions by default.
+  `--udp-max-sessions N` changes it (1 to 1048576). A new client address
+  beyond the cap is dropped, counted in
+  `setura_gateway_udp_sessions_dropped_total{reason="full"}` (and, for
+  compatibility, in `setura_gateway_l4_failures_total` with protocol `UDP`
+  and empty route and backend). Datagrams from new clients refused during
+  `--udp-drain-grace` are counted with `reason="draining"`. The gauge
+  `setura_gateway_udp_sessions_max` reports the cap, so an alert can compare
+  `setura_gateway_udp_sessions_open` with it (`open` is the total over all UDP
+  listeners, the cap is per listener).
 - **Occupancy.** Sessions alive are roughly the rate of new client address
   and port pairs times `--udp-idle-timeout`. At the default 30 s, 2000 new
   clients per second would fill the table. Clients behind a NAT or that
   change source port per request count once per port. Lowering the idle
-  timeout is the only tuning knob today; watch `setura_gateway_udp_sessions_open`
-  against 65536.
+  timeout, or raising the cap if memory and file descriptors allow, are the
+  tuning knobs; watch `setura_gateway_udp_sessions_open` against
+  `setura_gateway_udp_sessions_max` and any growth of
+  `setura_gateway_udp_sessions_dropped_total{reason="full"}`.
 - **File descriptors.** Each session holds one connected UDP socket to the
   backend. The process file descriptor limit (`ulimit -n`, the container
   runtime default) must exceed the sessions you expect plus the TCP and HTTP

@@ -149,11 +149,11 @@ A route or policy that the gateway refuses never stops the rest from serving: it
   directions spliced with half-close (a client `FIN` reaches the backend and the answer still
   comes back). **UDP**: a session table keyed by client address; a session picks its backend
   once, relays replies from a connected socket and ends after `--udp-idle-timeout` (default 30 s)
-  without a client datagram. The table holds up to 65536 sessions; further clients are dropped.
+  without a client datagram. The table holds up to 65536 sessions per listener by default (`--udp-max-sessions`); further clients are dropped and counted in `setura_gateway_udp_sessions_dropped_total`.
 * A TCP and a UDP listener on the same port are reported as a protocol conflict.
 * Metrics on `/metrics`: `setura_gateway_l4_connections_total`, `_l4_failures_total`,
   `_l4_bytes_in_total`, `_l4_bytes_out_total` (labels protocol, route, backend) and
-  `setura_gateway_udp_sessions_open`. `/stats`, `/connections` and the access log record TCP
+  `setura_gateway_udp_sessions_open`, `_udp_sessions_dropped_total` and `_udp_sessions_max`. `/stats`, `/connections` and the access log record TCP
   connections and UDP sessions too.
 * PROXY protocol is accepted on TCP listeners and can be sent to TCP backends (see [certificates](certificates.md)). Not done: UDP health checks and retries, rate limits on L4 listeners, and
   several routes sharing one listener (the oldest wins).

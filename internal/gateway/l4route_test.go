@@ -293,3 +293,61 @@ func TestUDPDrainGrace(t *testing.T) {
 		return bp.udp.closed
 	})
 }
+
+func TestUDPMaxSessions(t *testing.T) {
+	back, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { back.Close() })
+	go func() {
+		buf := make([]byte, 2048)
+		for {
+			n, from, err := back.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			back.WriteTo(buf[:n], from)
+		}
+	}()
+	res := m{gwKeyT + "gw": l4Gateway("UDP", 9004), udpKeyT + "u": l4Route("", 0, ref("b", 1))}
+	s := startServer(t, snapRes(res, map[string]any{"b": back.LocalAddr().String()}, nil), func(o *Options) {
+		o.PortMap[9004] = 0
+		o.UDPIdle = 5 * time.Second
+		o.UDPMax = 2
+	})
+	raddr, _ := net.ResolveUDPAddr("udp", s.Addr(9004))
+	dial := func() *net.UDPConn {
+		c, err := net.DialUDP("udp", nil, raddr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	echo := func(c *net.UDPConn, wait time.Duration) bool {
+		c.SetDeadline(time.Now().Add(wait))
+		c.Write([]byte("x"))
+		buf := make([]byte, 8)
+		n, err := c.Read(buf)
+		return err == nil && string(buf[:n]) == "x"
+	}
+	c1, c2, c3 := dial(), dial(), dial()
+	if !echo(c1, 3*time.Second) || !echo(c2, 3*time.Second) {
+		t.Fatal("the first two clients must get a session")
+	}
+	if echo(c3, 300*time.Millisecond) {
+		t.Fatal("a third client got a session past the cap of 2")
+	}
+	// A client that already has a session is not affected by the cap.
+	if !echo(c1, 3*time.Second) {
+		t.Error("an existing session stopped relaying at the cap")
+	}
+	var sb strings.Builder
+	s.WriteMetrics(&sb)
+	for _, want := range []string{`setura_gateway_udp_sessions_dropped_total{reason="full"} 1`, `setura_gateway_udp_sessions_dropped_total{reason="draining"} 0`, "setura_gateway_udp_sessions_max 2"} {
+		if !strings.Contains(sb.String(), want) {
+			t.Errorf("metrics lack %q", want)
+		}
+	}
+}

@@ -267,6 +267,36 @@ func TestDrainReleasesLeaseAndKeepsFollowingTheCluster(t *testing.T) {
 	}
 }
 
+func TestUDPFlags(t *testing.T) {
+	parse := func(args ...string) (Options, error) {
+		var f runFlags
+		fs := flag.NewFlagSet("run", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		addRunFlags(fs, &f)
+		if err := fs.Parse(append([]string{"--access-log=off"}, args...)); err != nil {
+			return Options{}, err
+		}
+		closeLog, err := f.finish(io.Discard, io.Discard, nil)
+		if err != nil {
+			return Options{}, err
+		}
+		closeLog()
+		return f.opts, nil
+	}
+	o, err := parse("--udp-max-sessions=500", "--udp-idle-timeout=2m", "--udp-drain-grace=5s")
+	if err != nil || o.UDPMax != 500 || o.UDPIdle != 2*time.Minute || o.UDPGrace != 5*time.Second {
+		t.Errorf("good flags: %+v %v", o, err)
+	}
+	if o, err := parse(); err != nil || o.UDPMax != 0 {
+		t.Errorf("defaults: %+v %v", o, err)
+	}
+	for _, bad := range []string{"--udp-max-sessions=-1", "--udp-max-sessions=2000000", "--udp-idle-timeout=-1s", "--udp-drain-grace=-5s"} {
+		if _, err := parse(bad); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}
+
 func TestShutdownFlags(t *testing.T) {
 	parse := func(kube bool, args ...string) (Options, error) {
 		var f runFlags
