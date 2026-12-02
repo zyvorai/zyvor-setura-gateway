@@ -216,6 +216,7 @@ func runCORS(fs *flag.FlagSet, rest []string, stdout, stderr io.Writer) (int, er
 	}
 	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "setura cors: expected URL")
+		exampleHint(stderr, "cors")
 		return 2, usageError{"URL"}
 	}
 	req := CORSRequest{Origin: *origin, Method: strings.ToUpper(strings.TrimSpace(*method)), Headers: corsList([]string{*headers}), Credentials: *creds}

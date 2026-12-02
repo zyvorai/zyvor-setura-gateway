@@ -92,6 +92,7 @@ var cmdExamples = map[string][]string{
 	"split": {"setura split http://orders.test:8080/ --address 127.0.0.1 --expect orders-v1=90 --expect orders-v2=10 --requests 400", "setura split https://shop.test/ --request-header 'X-Canary: always' --expect v2=1",
 		"setura split http://grpc.test:8080 --grpc --address 127.0.0.1 --expect orders-v1=90 --expect orders-v2=10",
 		"setura split tls://db.secure.test:8443 --ca ca.pem --identity cert-cn --expect db-blue=1 --expect db-green=1"},
+	"load":     {"setura load http://orders.test:8080/ --address 127.0.0.1 --duration 10s --concurrency 50"},
 	"cors":     {"setura cors https://api.example.test/v1/items --origin https://app.example.test --request-method PUT --request-headers content-type,x-token --credentials"},
 	"compare":  {"setura compare https://orders.example.test/ --target dns --target 10.0.0.5"},
 	"snapshot": {"setura snapshot -n demo > before.json", "setura --context prod-eu,prod-us snapshot -n demo"},

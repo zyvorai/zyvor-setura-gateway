@@ -59,7 +59,16 @@ func runWith(cluster *Cluster, args []string, stdout, stderr io.Writer) (code in
 		if !errors.As(err, &ue) {
 			fmt.Fprintf(stderr, "setura: %s\n", err)
 			var ue userError
-			if errors.As(err, &ue) {
+			if errors.Is(err, os.ErrNotExist) {
+				pwd, _ := os.Getwd()
+				fmt.Fprintf(stderr, "  Next: check the path (relative paths are read from %s).", pwd)
+				if cmd := firstCommand(args); cmd != "" {
+					fmt.Fprintf(stderr, " `setura %s -h` shows an example.", cmd)
+				}
+				fmt.Fprintln(stderr)
+			} else if ke := (*kubectlError)(nil); errors.As(err, &ke) && ke.offline {
+				fmt.Fprintf(stderr, "  %s\n", offlineHint)
+			} else if errors.As(err, &ue) {
 				if cmd := firstCommand(args); cmd != "" {
 					fmt.Fprintf(stderr, "  Next: setura %s -h shows the flags and an example.\n", cmd)
 				}

@@ -560,7 +560,7 @@ func Main(args []string, stdout, stderr io.Writer, lint func([]byte) (bool, stri
 			return fail(err)
 		}
 		if len(pos) != 1 {
-			return fail(errors.New("expected FILE"))
+			return fail(errors.New("expected FILE, for example: setura gateway up examples/builtin-demo.json"))
 		}
 		closeLog, err := rf.finish(stdout, stderr, lint)
 		if err != nil {

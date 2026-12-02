@@ -156,6 +156,7 @@ func runLoad(fs *flag.FlagSet, rest []string, stdout, stderr io.Writer) (int, er
 	}
 	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "setura load: expected URL")
+		exampleHint(stderr, "load")
 		return 2, usageError{"URL"}
 	}
 	if *conc < 1 || *conc > 8192 || *dur <= 0 || *every <= 0 || *bodyN < 0 || *bodyN > 1<<24 || *rate < 0 {
