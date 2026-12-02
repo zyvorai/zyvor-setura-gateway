@@ -3,9 +3,21 @@ package gateway
 import (
 	"io"
 	"net"
+	"os"
 	"testing"
 	"time"
 )
+
+// skipIPv6 skips the test, or fails it when SETURA_REQUIRE_IPV6=1. CI sets the
+// variable (make test-ipv6) so a runner without IPv6 cannot make these tests
+// pass by skipping. Locally the default is unchanged: skip.
+func skipIPv6(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv("SETURA_REQUIRE_IPV6") == "1" {
+		t.Fatalf("SETURA_REQUIRE_IPV6=1 but the test would skip: "+format, args...)
+	}
+	t.Skipf(format, args...)
+}
 
 // needIPv6 skips the test where the host has no IPv6 loopback (some CI
 // containers and sandboxes).
@@ -13,7 +25,7 @@ func needIPv6(t *testing.T) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "[::1]:0")
 	if err != nil {
-		t.Skipf("no IPv6 loopback: %v", err)
+		skipIPv6(t, "no IPv6 loopback: %v", err)
 	}
 	ln.Close()
 }
@@ -130,7 +142,7 @@ func TestTCPRouteDualStackWildcard(t *testing.T) {
 	for _, host := range []string{"127.0.0.1", "::1"} {
 		c, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 3*time.Second)
 		if err != nil {
-			t.Skipf("wildcard listener does not answer %s on this host (IPV6_V6ONLY?): %v", host, err)
+			skipIPv6(t, "wildcard listener does not answer %s on this host (IPV6_V6ONLY?): %v", host, err)
 		}
 		io.WriteString(c, "x")
 		c.(*net.TCPConn).CloseWrite()
