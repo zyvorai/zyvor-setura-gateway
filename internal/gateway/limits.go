@@ -15,7 +15,8 @@ import (
 )
 
 // Data-plane limits, path normalisation and TLS version bounds. Everything
-// here is off (or Go's own default) unless a flag or a setting asks for it.
+// here is off (or Go's own default) unless a flag or a setting asks for it,
+// except path normalisation, which the command line turns on like Envoy does.
 
 // Listener TLS option keys (listener.tls.options) for the version bounds.
 const (
@@ -355,10 +356,11 @@ func (b *idleBody) Close() error {
 // ---- path normalisation ----
 
 // removeDotSegments implements RFC 3986 section 5.2.4 on an absolute path.
-// Empty segments are kept, so "//" survives unless MergeSlashes is on.
-func removeDotSegments(p string) string {
+// Empty segments are kept, so "//" survives unless MergeSlashes is on. The
+// bool is false when a ".." tried to climb above the root.
+func removeDotSegments(p string) (string, bool) {
 	if !strings.Contains(p, "/.") {
-		return p
+		return p, true
 	}
 	segs := strings.Split(p, "/")
 	out := make([]string, 0, len(segs))
@@ -370,9 +372,10 @@ func removeDotSegments(p string) string {
 				out = append(out, "")
 			}
 		case "..":
-			if len(out) > 1 {
-				out = out[:len(out)-1]
+			if len(out) <= 1 {
+				return p, false
 			}
+			out = out[:len(out)-1]
 			if last {
 				out = append(out, "")
 			}
@@ -382,9 +385,9 @@ func removeDotSegments(p string) string {
 	}
 	res := strings.Join(out, "/")
 	if res == "" {
-		return "/"
+		return "/", true
 	}
-	return res
+	return res, true
 }
 
 func mergeSlashes(p string) string {
@@ -420,8 +423,14 @@ func (p PathOptions) normalizePath(r *http.Request) string {
 		}
 	}
 	path := r.URL.Path
+	if strings.IndexByte(path, 0) >= 0 {
+		return "the request path contains a NUL byte"
+	}
 	if p.Normalize {
-		path = removeDotSegments(path)
+		var ok bool
+		if path, ok = removeDotSegments(path); !ok {
+			return "the request path climbs above the root"
+		}
 	}
 	if p.MergeSlashes {
 		path = mergeSlashes(path)
@@ -448,9 +457,9 @@ func addLimitFlags(fs *flag.FlagSet, f *limitFlags) {
 	fs.DurationVar(&f.headerRead, "header-read-timeout", 0, "time a client has to send the request headers (default 10s)")
 	fs.DurationVar(&f.idle, "idle-timeout", 0, "close idle keep-alive connections after this long (default off)")
 	fs.DurationVar(&f.streamIdle, "stream-idle-timeout", 0, "cut a response that sends no byte for this long (default off)")
-	fs.BoolVar(&f.normalize, "normalize-path", false, "remove . and .. path segments before routing (default off)")
-	fs.BoolVar(&f.mergeSlashes, "merge-slashes", false, "collapse // in the request path before routing (default off)")
-	fs.BoolVar(&f.rejectEsc, "reject-escaped-slashes", false, "answer 400 to request paths containing %2F or %5C (default off)")
+	fs.BoolVar(&f.normalize, "normalize-path", true, "remove . and .. path segments before routing, 400 when .. climbs above the root or the path has a NUL (default on; =false to route the path as sent)")
+	fs.BoolVar(&f.mergeSlashes, "merge-slashes", true, "collapse // in the request path before routing (default on; =false to keep them)")
+	fs.BoolVar(&f.rejectEsc, "reject-escaped-slashes", true, "answer 400 to request paths containing %2F or %5C (default on; =false to pass them through escaped)")
 	fs.StringVar(&f.tlsMin, "tls-min-version", "", "lowest TLS version of HTTPS listeners: 1.2 or 1.3 (default 1.2)")
 	fs.StringVar(&f.tlsMax, "tls-max-version", "", "highest TLS version of HTTPS listeners: 1.2 or 1.3 (default 1.3)")
 	fs.StringVar(&f.tlsCiphers, "tls-cipher-suites", "", "comma separated TLS 1.2 cipher suites HTTPS listeners accept, Go names (default Go's secure set; TLS 1.3 suites are not configurable)")

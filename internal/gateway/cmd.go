@@ -108,9 +108,9 @@ Flags for run and up:
   --header-read-timeout DUR   time a client has to send the request headers (default 10s)
   --idle-timeout DUR    close idle keep-alive connections after DUR (default off)
   --stream-idle-timeout DUR   cut a response that sends no byte for DUR, such as a stalled stream (default off)
-  --normalize-path      remove . and .. path segments before routing (default off)
-  --merge-slashes       collapse // in the request path before routing (default off)
-  --reject-escaped-slashes   answer 400 to paths containing %2F or %5C (default off)
+  --normalize-path      remove . and .. path segments before routing; 400 above the root or with a NUL (default on, =false to disable)
+  --merge-slashes       collapse // in the request path before routing (default on, =false to disable)
+  --reject-escaped-slashes   answer 400 to paths containing %2F or %5C (default on, =false to disable)
   --tls-min-version 1.2|1.3, --tls-max-version 1.2|1.3   TLS version bounds of HTTPS and terminating TLS
                         listeners (default 1.2 to 1.3; a listener's tls.options override them)
   --redis [NAME=]ADDR   Redis server for shared rate limits: HOST:PORT or redis[s]://[user:password@]HOST:PORT[/DB]; repeatable

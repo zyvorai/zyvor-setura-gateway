@@ -364,9 +364,14 @@ check_path_normalise() {
   hasnt "backend never received //" "$al" '"path":"//'
   hasnt "backend never received a dot segment" "$al" '"path":"/a/./'
   hasnt "backend never received an escaped slash" "$al" '%2F'
-  # off by default: paths matched as sent
+  # on by default
   gw "$W/s.json" || return
-  eq "without the flags //a is a 404" "$(code --path-as-is "$(G //a/b)")" 404
+  eq "by default //a/b is merged and routed" "$(code --path-as-is "$(G //a/b)")" 200
+  eq "by default /a/../../x is a 400" "$(code --path-as-is "$(G /a/../../x)")" 400
+  eq "by default a NUL byte is a 400" "$(code --path-as-is "$(G /a/%00)")" 400
+  # off with =false: paths matched as sent
+  gw "$W/s.json" --normalize-path=false --merge-slashes=false --reject-escaped-slashes=false || return
+  eq "with the flags off //a is a 404" "$(code --path-as-is "$(G //a/b)")" 404
 }
 
 # ============================================================================ 8

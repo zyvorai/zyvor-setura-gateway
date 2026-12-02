@@ -31,9 +31,9 @@ func runWhy(fs *flag.FlagSet, rest []string, stdout, stderr io.Writer, u *ui) (i
 	rateLimit := fs.String("rate-limit", "", "model the gateway's --rate-limit (N/s, N/m, N/h); offline only")
 	rateBurst := fs.Int("rate-burst", 0, "model the gateway's --rate-burst; offline only")
 	rateKey := fs.String("rate-key", "ip", "model the gateway's --rate-key: ip, route or header:NAME; offline only")
-	normalize := fs.Bool("normalize-path", false, "model the gateway's --normalize-path; offline only")
-	merge := fs.Bool("merge-slashes", false, "model the gateway's --merge-slashes; offline only")
-	rejectEsc := fs.Bool("reject-escaped-slashes", false, "model the gateway's --reject-escaped-slashes; offline only")
+	normalize := fs.Bool("normalize-path", true, "model the gateway's --normalize-path (default on); offline only")
+	merge := fs.Bool("merge-slashes", true, "model the gateway's --merge-slashes (default on); offline only")
+	rejectEsc := fs.Bool("reject-escaped-slashes", true, "model the gateway's --reject-escaped-slashes (default on); offline only")
 	plansFile := fs.String("plans", "", "model the gateway's --plans file: which plan and quota would apply (offline; --admin reports the running gateway's)")
 	shadowDiff := fs.Int("shadow-diff", 0, "model the gateway's --shadow-diff default sample percent; offline only")
 	var headers stringList

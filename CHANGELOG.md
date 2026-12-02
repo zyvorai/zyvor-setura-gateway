@@ -33,11 +33,19 @@ A Gateway with exactly one `IPAddress` in `spec.addresses` now binds all of its 
 
 ### Behaviour changes
 
+- **Path normalisation is on by default.** `--normalize-path`, `--merge-slashes` and `--reject-escaped-slashes` now default to on, as in Envoy Gateway; `=false` restores the old behaviour. A path that climbs above the root (`/../x`) or contains `%00` is answered 400. `setura why` models the same defaults. See `docs/limits.md`.
+- `setura lint --snapshot` (and every command that reads a snapshot) refuses an unknown top-level field instead of ignoring it.
 - A failed connection to one of several endpoints is retried on another by default (it used to be a 502). `--connect-retries 0` restores the old behaviour.
 - A gateway in `--kubernetes` mode now takes about 5 seconds (the delay) to exit after `SIGTERM`, 10 with the new manifests. Open requests get 20 seconds instead of 5 in every mode. A second signal exits at once. Apply the new manifests together with the new image: older images do not know the new flags.
 
 ### Fixed
 
+- **Hostile paths reached backends unnormalised.** `GET /checkout/../admin` matched the `/checkout` route and the backend received `/checkout/../admin`; `/api/../../etc/passwd` through a prefix rewrite arrived as `/../../etc/passwd`. Paths are now normalised before route matching and rewriting (see Behaviour changes).
+- **A listener that could not bind was silent.** With port 8080 held by another process `gateway up` printed `listening on ` with no port, logged no error and kept running with exit 0. A file-driven gateway now exits non-zero with `cannot listen on ADDR: ...: address already in use`.
+- **Garbage and TLS handshakes on a plain HTTP port got no answer** until the header timeout (Go waits for 14 bytes for the h2c preface and a full request line). They get `400` at once.
+- **`setura licence --help`** exits 0 and prints the usage on stdout like every other command.
+- **`setura lint --write-baseline`** says `wrote baseline FILE (N findings recorded)` instead of reporting "No findings".
+- **Web UI accessibility (axe).** Status chips now meet 4.5:1 contrast in light mode (`--ok` #166b2e, `--warn` #8f5200), and the accessible names of the "Jump to" button and of route cards contain their visible text.
 - **A Service without ready endpoints answers 503, not 500, and its reference resolves.** A backendRef to a Service whose pods are none or all unready was reported as `ResolvedRefs=False` with reason `BackendNotFound`. It is now `ResolvedRefs=True`, and its share of the requests gets 503 (gRPC: `UNAVAILABLE`; TCP and TLS: the connection is closed; UDP: datagrams are dropped), as the Gateway API recommends. A missing Service or port, an unknown kind and a missing ReferenceGrant are unchanged: `ResolvedRefs=False` and 500. `setura why` shows the backend as `no-endpoints`, and `replay` and `pr-check` predict the 503. An empty `endpoints` list in a snapshot file is still a lint error (`SET052`), and a Setura `Backend` without endpoints is still refused. An `ExternalAuth` service without ready endpoints denies the request with 403, like any authorization service that cannot be reached (it answered 500).
 - **A certificate rotation caught half way no longer closes the listener.** In file mode a poll between the write of the certificate and of the key found no usable pair and stopped serving the port until the next poll. A pair that was being served and changed moments ago is now waited for (the reload is reported as failed and the old certificate keeps serving); files that still do not match after 2 seconds are applied as before.
 - **Flaky circuit breaker test.** It now waits for each state change, which the gateway records just after the client has the answer.

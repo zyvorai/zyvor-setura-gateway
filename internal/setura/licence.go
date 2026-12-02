@@ -219,8 +219,13 @@ func writeLicenceText(w io.Writer, r LicenceResult) {
 
 // runLicence implements `setura licence verify|show`. Exit 0 valid, 1 invalid, 2 usage.
 func runLicence(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string, now time.Time) int {
+	const usage = "usage: setura licence verify [KEY|--file F|-] [--format json]\n       setura licence show [--format json]"
+	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+		fmt.Fprintln(stdout, usage) // asked for, so stdout and success like every other command's --help
+		return 0
+	}
 	if len(args) == 0 || (args[0] != "verify" && args[0] != "show") {
-		fmt.Fprintln(stderr, "usage: setura licence verify [KEY|--file F|-] [--format json]\n       setura licence show [--format json]")
+		fmt.Fprintln(stderr, usage)
 		return 2
 	}
 	sub := args[0]

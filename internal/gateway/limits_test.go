@@ -427,14 +427,14 @@ func TestPathNormalisation(t *testing.T) {
 		o.AccessLog = &log
 	})
 	for _, c := range []struct{ in, want string }{
-		{"/x/../api/v", "/api/v"}, {"//api///v", "/api/v"}, {"/api/./v/", "/api/v/"}, {"/api/v/..", "/api/"}, {"/%2e%2e/api/v", "/api/v"},
+		{"/x/../api/v", "/api/v"}, {"//api///v", "/api/v"}, {"/api/./v/", "/api/v/"}, {"/api/v/..", "/api/"}, {"/x/%2e%2e/api/v", "/api/v"},
 	} {
 		r := get(t, on, "a.test", c.in)
 		if r.Status != 200 || r.Echo.Path != c.want {
 			t.Errorf("%q: status %d, backend saw %q, want %q", c.in, r.Status, r.Echo.Path, c.want)
 		}
 	}
-	for _, p := range []string{"/api%2Fv", "/api%2fv", "/api%5Cv"} {
+	for _, p := range []string{"/api%2Fv", "/api%2fv", "/api%5Cv", "/%2e%2e/api/v", "/api/../../x", "/api/%00"} {
 		if r := get(t, on, "a.test", p); r.Status != 400 {
 			t.Errorf("%q: %d, want 400", p, r.Status)
 		}
@@ -465,10 +465,15 @@ func TestPathNormalisation(t *testing.T) {
 
 func TestRemoveDotSegments(t *testing.T) {
 	for in, want := range map[string]string{
-		"/": "/", "/a/b": "/a/b", "/a/./b": "/a/b", "/a/../b": "/b", "/../a": "/a", "/a/b/..": "/a/", "/a/.": "/a/", "/a//../b": "/a/b", "/..": "/",
+		"/": "/", "/a/b": "/a/b", "/a/./b": "/a/b", "/a/../b": "/b", "/a/b/..": "/a/", "/a/.": "/a/", "/a//../b": "/a/b", "/a/..": "/",
 	} {
-		if got := removeDotSegments(in); got != want {
+		if got, ok := removeDotSegments(in); !ok || got != want {
 			t.Errorf("removeDotSegments(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, in := range []string{"/..", "/../a", "/a/../..", "/a/../../b"} {
+		if _, ok := removeDotSegments(in); ok {
+			t.Errorf("removeDotSegments(%q) must report climbing above the root", in)
 		}
 	}
 	if got := mergeSlashes("///a//b/"); got != "/a/b/" {
