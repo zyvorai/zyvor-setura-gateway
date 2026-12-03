@@ -1,6 +1,8 @@
 package setura
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"sort"
@@ -276,7 +278,9 @@ func runInstallCheck(c *Cluster, args []string, stdout, stderr io.Writer, u *ui,
 	fs.Bool("check", true, "check the cluster's Gateway API CRDs instead of printing manifests")
 	version := fs.String("gateway-api-version", builtin.GatewayAPIVersion, "Gateway API release to recommend when CRDs are missing or too old")
 	format := fs.String("format", "auto", "auto (pretty on a terminal, JSON when piped), pretty or json")
-	if _, err := parse(fs, args); err != nil {
+	if _, err := parse(fs, args); errors.Is(err, flag.ErrHelp) {
+		return 0
+	} else if err != nil {
 		return 2
 	}
 	if _, err := builtin.ParseGatewayAPIVersion(*version); err != nil {

@@ -1,7 +1,8 @@
 - id: setura-lint
   name: setura lint
   description: Statically analyze Gateway and HTTPRoute specs in Setura snapshot files.
-  entry: setura lint --snapshot
+  # setura lint reads one snapshot per run, so run it once for every changed file.
+  entry: sh -c 'rc=0; for f; do echo "$f"; setura lint --snapshot "$f" || rc=1; done; exit $rc' setura-lint
   language: golang
   files: '(^|/)[^/]*snapshot[^/]*\.json$'
   types: [json]

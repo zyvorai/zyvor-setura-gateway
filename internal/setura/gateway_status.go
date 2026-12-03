@@ -2,6 +2,8 @@ package setura
 
 import (
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"sort"
@@ -344,6 +346,9 @@ func runGatewayStatus(c *Cluster, args []string, stdout, stderr io.Writer, u *ui
 	allCtl := fs.Bool("all-controllers", false, "also show Gateways and routes of other controllers")
 	format := fs.String("format", "auto", "auto (pretty on a terminal, JSON when piped), pretty or json")
 	pos, err := parse(fs, args)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
 	if err != nil {
 		return 2
 	}
