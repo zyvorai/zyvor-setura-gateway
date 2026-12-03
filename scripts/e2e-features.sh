@@ -179,7 +179,12 @@ listening() { # PORT : true once something listens, without connecting (nc serve
   else sleep 0.3; fi; }
 capsrv() { # NAME -> $CAPP
   local name=$1; CAPP=$(free_port); echo "$CAPP" >"$W/capport.$name"
-  ( n=0; while :; do n=$((n+1)); nc -l 127.0.0.1 "$CAPP" <"$W/$name.reply" >"$W/cap.$name.$n" 2>/dev/null; done ) &
+  # The reply is held back until request bytes have arrived: given the reply on stdin at once,
+  # nc can answer before the gateway has sent anything, the gateway reads it and closes, and the
+  # capture stays empty (seen with macOS nc, about one run in eight of ai_privacy).
+  ( n=0; while :; do n=$((n+1)); f="$W/cap.$name.$n"; : >"$f"
+      { until [ -s "$f" ] || [ ! -d "$W" ]; do sleep 0.02; done; cat "$W/$name.reply"; } 2>/dev/null |
+        nc -l 127.0.0.1 "$CAPP" >"$f" 2>/dev/null; done ) &
   echo $! >>"$W/pids"
   local i; for i in $(seq 1 100); do [ -e "$W/cap.$name.1" ] && listening "$CAPP" && return 0; sleep 0.1; done; return 1
 }
