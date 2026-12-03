@@ -3,7 +3,9 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,12 +65,25 @@ func newFlaky(t *testing.T, status int) *flaky {
 func (f *flaky) addr() string { return strings.TrimPrefix(f.URL, "http://") }
 
 // deadAddr returns an address nothing listens on.
+// deadPort is the next candidate of deadAddr.
+var deadPort atomic.Int32
+
+// deadAddr is an address that refuses connections. The port is below the range
+// the kernel hands out for ":0" (32768 and up on Linux, 49152 on macOS): a port
+// from that range, closed again, can go to the next listener, including the
+// gateway under test.
 func deadAddr(t *testing.T) string {
 	t.Helper()
-	s := httptest.NewServer(http.NotFoundHandler())
-	a := strings.TrimPrefix(s.URL, "http://")
-	s.Close()
-	return a
+	for range 1000 {
+		a := fmt.Sprintf("127.0.0.1:%d", 19300+deadPort.Add(1)%10000)
+		c, err := net.DialTimeout("tcp", a, time.Second)
+		if err != nil {
+			return a
+		}
+		_ = c.Close()
+	}
+	t.Fatal("no unused port found")
+	return ""
 }
 
 func retryRoute(codes []int, attempts int, backoff string) m {

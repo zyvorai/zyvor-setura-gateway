@@ -408,6 +408,10 @@ func TestTwoReplicasOnlyLeaderWritesStatus(t *testing.T) {
 		return ks
 	}
 	a, b := mk("a"), mk("b")
+	// a hands the lease over by releasing it. Long timings keep a stall on a loaded
+	// machine from expiring it, which would let b take over early.
+	a.Lease.Duration, a.Lease.RenewDeadline = time.Minute, 40*time.Second
+	b.Lease.Duration, b.Lease.RenewDeadline = time.Minute, 40*time.Second
 	run := func(ks *KubeSource) context.CancelFunc {
 		s := New(Options{PortMap: map[int]int{8080: 0}, Admin: "off"})
 		ctx, cancel := context.WithCancel(context.Background())
