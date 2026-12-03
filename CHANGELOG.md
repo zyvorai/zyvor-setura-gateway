@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: quickstart from a clean host
+
+- `install.sh --dry-run` without `--version` printed a `.../download/vlatest/...` URL; it now shows the real latest release (or a `LATEST` placeholder offline). The README quickstart downloads `install.sh` and the demo file first.
+
 ### Breaking-ish change: a Gateway address the host does not own stops serving
 
 A Gateway with exactly one `IPAddress` in `spec.addresses` now binds all of its listeners (TCP, UDP and HTTP) to that address instead of `--bind`. Before, the address was only reported in `status.addresses` and the listeners kept `--bind`. So a Gateway whose single `IPAddress` is **not on the host or pod** (typically a LoadBalancer IP) now reports `Programmed=False` with reason `AddressNotAssigned` and **does not serve**. Check your Gateways before upgrading: `kubectl get gateway -A -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.addresses}{"\n"}{end}'`, and remove the entry unless the pod owns the address (for example with `--host-network`). Several `IPAddress` entries and `Hostname` entries are still reported only. A type other than `IPAddress` or `Hostname`, or an address that does not parse, gives `Accepted=False` `UnsupportedAddress`. One port on two Gateways with different addresses is a listener `Conflicted` with reason `AddressConflict`. Binding to a network device (`SO_BINDTODEVICE`, VRF) is not supported. Tests: `internal/gateway/bindaddr_test.go`. See [telecom](docs/telecom.md#addressing).

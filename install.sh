@@ -97,15 +97,21 @@ if [ "$sigmode" = require ] && [ "$have_cosign" -eq 0 ]; then die "--require-sig
 
 if [ -z "$version" ]; then
 	if [ -n "${SETURA_BASE_URL:-}" ]; then die "set --version when using SETURA_BASE_URL"; fi
-	if [ "$dry" -eq 1 ]; then
-		version=latest
-	else
-		# Follow the /releases/latest redirect to learn the tag; no API token needed.
-		command -v curl >/dev/null 2>&1 || die "curl is needed to resolve the latest version; pass --version"
+	# Follow the /releases/latest redirect to learn the tag; no API token needed.
+	url=
+	if command -v curl >/dev/null 2>&1; then
 		url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)
-		tag=${url##*/}
-		case $tag in v[0-9]*) version=${tag#v} ;; *) die "could not determine the latest version; pass --version" ;; esac
+	elif [ "$dry" -eq 0 ]; then
+		die "curl is needed to resolve the latest version; pass --version"
 	fi
+	tag=${url##*/}
+	case $tag in
+	v[0-9]*) version=${tag#v} ;;
+	*)
+		[ "$dry" -eq 1 ] || die "could not determine the latest version; pass --version"
+		version=LATEST # a placeholder: the plan can be shown without network access
+		;;
+	esac
 fi
 version=${version#v}
 tag=v$version

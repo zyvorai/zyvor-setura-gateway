@@ -49,7 +49,9 @@ It is one static Go binary for macOS and Linux. It reads through your existing `
 **Install** a release binary from [Releases](https://github.com/zyvorai/zyvor-setura-gateway/releases) (macOS and Linux, arm64 and amd64), or use any of these ([all options](docs/install.md)):
 
 ```sh
+curl -fsSLO https://raw.githubusercontent.com/zyvorai/zyvor-setura-gateway/main/install.sh
 sh install.sh --dry-run                    # checksum-verified installer, shows its plan first
+sh install.sh                              # into ~/.local/bin; add that to PATH if it is not there
 go install github.com/zyvorai/zyvor-setura-gateway/cmd/setura@latest
 docker run --rm ghcr.io/zyvorai/zyvor-setura-gateway:latest version
 setura version
@@ -58,6 +60,7 @@ setura version
 **Run a gateway and verify it in 30 seconds**, with no Kubernetes and no Envoy:
 
 ```sh
+curl -fsSL --create-dirs -o examples/builtin-demo.json https://raw.githubusercontent.com/zyvorai/zyvor-setura-gateway/main/examples/builtin-demo.json   # not needed in a checkout
 setura gateway up examples/builtin-demo.json
 ```
 
