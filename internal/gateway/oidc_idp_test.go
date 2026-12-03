@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -28,6 +29,30 @@ func (c *testClock) Advance(d time.Duration) {
 	c.mu.Lock()
 	c.t = c.t.Add(d)
 	c.mu.Unlock()
+}
+
+// forgetAuthCaches drops, when the test ends, what the process-wide JWKS and
+// provider caches learned from the server at base. A later test server can be
+// given the same port, and so the same URLs, with other keys under the same kid;
+// the test clocks all start at t0, so the old keys would still look fresh.
+func forgetAuthCaches(t *testing.T, base string) {
+	t.Helper()
+	t.Cleanup(func() {
+		jwksMu.Lock()
+		for k := range jwksRegistry {
+			if strings.Contains(k, base+"/") {
+				delete(jwksRegistry, k)
+			}
+		}
+		jwksMu.Unlock()
+		oidcMu.Lock()
+		for k := range oidcRegistry {
+			if strings.Contains(k, base+"/") {
+				delete(oidcRegistry, k)
+			}
+		}
+		oidcMu.Unlock()
+	})
 }
 
 const (
@@ -82,6 +107,12 @@ type fakeIdP struct {
 
 func newFakeIdP(t *testing.T, clock *testClock) *fakeIdP {
 	t.Helper()
+	return newFakeIdPAt(t, clock, "")
+}
+
+// newFakeIdPAt is newFakeIdP listening on addr; "" picks a free port.
+func newFakeIdPAt(t *testing.T, clock *testClock, addr string) *fakeIdP {
+	t.Helper()
 	p := &fakeIdP{t: t, key: newRSAKey(t, "kc-1"), clock: clock, codes: map[string]idpCode{}, refreshTokens: map[string]bool{},
 		atTTL: 5 * time.Minute, roles: []string{"user"}}
 	mux := http.NewServeMux()
@@ -91,8 +122,18 @@ func newFakeIdP(t *testing.T, clock *testClock) *fakeIdP {
 	mux.HandleFunc(idpOIDC+"/certs", p.certs)
 	mux.HandleFunc(idpOIDC+"/userinfo", p.userinfo)
 	mux.HandleFunc(idpOIDC+"/logout", p.logout)
-	p.Server = httptest.NewServer(mux)
+	p.Server = httptest.NewUnstartedServer(mux)
+	if addr != "" {
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = p.Listener.Close()
+		p.Listener = l
+	}
+	p.Start()
 	t.Cleanup(p.Close)
+	forgetAuthCaches(t, p.URL)
 	p.issuer = p.URL + idpRealm
 	return p
 }
