@@ -90,6 +90,7 @@ func TestJWTFromJWKSURLWithRotation(t *testing.T) {
 		w.Write(doc)
 	}))
 	defer idp.Close()
+	forgetAuthCaches(t, idp.URL)
 	s, _ := authServer(t, m{"jwt": m{"audience": l{"api"}, "jwksUri": idp.URL + "/jwks", "jwksMinRefresh": "0s"}}, nil)
 	if r := get(t, s, "a.test", "/", bearer(k1.sign(t, nil, claims(nil)))...); r.Status != 200 {
 		t.Fatalf("first key: %d", r.Status)

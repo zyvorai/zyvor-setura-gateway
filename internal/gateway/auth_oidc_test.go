@@ -644,6 +644,30 @@ func TestOIDCEndpointOverridesSkipDiscovery(t *testing.T) {
 	}
 }
 
+// A provider on an address an earlier, finished test used must not be checked
+// against that provider's keys or endpoints: both sign with the kid "kc-1".
+func TestOIDCFakeProviderAddressReuse(t *testing.T) {
+	var addr string
+	login := func(t *testing.T) {
+		clock := newTestClock()
+		idp := newFakeIdPAt(t, clock, addr)
+		addr = idp.Listener.Addr().String()
+		s, _, _ := oidcServer(t, idp, clock, nil, nil)
+		if r := newBrowser(t, s).login("/"); r.Status != 200 {
+			t.Fatalf("login: %d %s", r.Status, r.Body)
+		}
+		if n := idp.get(func() int { return idp.jwksCalls }); n != 1 {
+			t.Errorf("JWKS fetches: %d, want 1", n)
+		}
+		if n := idp.get(func() int { return idp.discoveries }); n != 1 {
+			t.Errorf("discoveries: %d, want 1", n)
+		}
+	}
+	if t.Run("first", login) {
+		t.Run("second", login)
+	}
+}
+
 // Secrets come from env, file or Secret, rotate with the file, and never leak.
 func TestOIDCSecretsNeverLeak(t *testing.T) {
 	clock := newTestClock()
