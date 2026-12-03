@@ -373,6 +373,32 @@ func TestLeaseLostWhenStolenOrAPIFails(t *testing.T) {
 	waitFor(t, "a recovers", func() bool { return a.isLeader() })
 }
 
+// Run writes status once before it starts the elector; a replica configured to
+// elect must not write then, or every follower patches status when it starts.
+func TestNoStatusWriteBeforeElection(t *testing.T) {
+	api := newFakeAPI(t)
+	api.seed(newUpstream(t, "u").addr())
+	ks := leaseKS(api, "a")
+	ld, err := ks.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{PortMap: map[int]int{8080: 0}, Admin: "off"})
+	defer s.Close()
+	if err := s.Apply(ld); err != nil {
+		t.Fatal(err)
+	}
+	if ks.isLeader() {
+		t.Error("leader before the elector started")
+	}
+	if err := ks.WriteStatus(context.Background(), s.Status()); err != nil {
+		t.Fatal(err)
+	}
+	if p := api.patchLog(); len(p) != 0 {
+		t.Errorf("status written before election: %v", p)
+	}
+}
+
 func TestTwoReplicasOnlyLeaderWritesStatus(t *testing.T) {
 	up := newUpstream(t, "u")
 	api := newFakeAPI(t)

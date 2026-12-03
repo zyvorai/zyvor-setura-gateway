@@ -313,6 +313,9 @@ func TestConnEjectedHealth(t *testing.T) {
 func TestConnRateLimited(t *testing.T) {
 	s, _ := obsServer(t, func(o *Options) { o.Obs.RateLimit = RateLimitConfig{Rate: 1, Per: time.Hour, Burst: 1, Key: "route"} })
 	get(t, s, "x.test", "/ok")
+	// A record is written after its response, on its own connection: without this
+	// the second request's record can be stored first.
+	waitLatest(t, s, 1)
 	r := get(t, s, "x.test", "/ok")
 	if r.Status != 429 {
 		t.Fatalf("status %d", r.Status)

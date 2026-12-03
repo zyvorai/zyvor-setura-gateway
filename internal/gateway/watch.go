@@ -49,9 +49,14 @@ type kubeCtl struct {
 	wg     sync.WaitGroup
 }
 
+// isLeader reports whether this replica may write status. Without leader
+// election it always may. With it, only once the elector holds the Lease: Run
+// writes status once before it starts the elector.
 func (k *KubeSource) isLeader() bool {
-	e := k.elect.Load()
-	return e == nil || e.isLeader()
+	if e := k.elect.Load(); e != nil {
+		return e.isLeader()
+	}
+	return k.Lease == nil
 }
 
 type controllerFlags struct {

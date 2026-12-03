@@ -558,7 +558,8 @@ func TestAIPIIRedactsBeforeTheProviderAndTheCache(t *testing.T) {
 		t.Fatalf("%d %s", r.Status, r.Body)
 	}
 	raw := up.seen()[0].Raw
-	for _, leaked := range []string{"bob@example.com", "alice@example.org", "555-2671", "4155552671", "4111 1111 1111 1111", "123-45-6789", "EMP-123456"} {
+	secrets := []string{"bob@example.com", "alice@example.org", "555-2671", "4155552671", "4111 1111 1111 1111", "123-45-6789", "EMP-123456"}
+	for _, leaked := range secrets {
 		if strings.Contains(raw, leaked) {
 			t.Errorf("provider saw %q", leaked)
 		}
@@ -573,8 +574,12 @@ func TestAIPIIRedactsBeforeTheProviderAndTheCache(t *testing.T) {
 	if num(rec, "pii_findings") != 8 || rec["pii_action"] != "redacted" {
 		t.Errorf("log %v", rec)
 	}
-	if strings.Contains(log.String(), "example.com") || strings.Contains(log.String(), "4111") {
-		t.Error("PII reached the access log")
+	// Whole values only: a fragment such as "4111" also turns up by chance in
+	// request IDs, trace IDs, ports and timestamps.
+	for _, leaked := range append(secrets, "example.com", "example.org") {
+		if strings.Contains(log.String(), leaked) {
+			t.Errorf("PII reached the access log: %q", leaked)
+		}
 	}
 	mt := metricsText(s)
 	if !strings.Contains(mt, `setura_ai_pii_findings_total{route="t/r/1",rule="email",action="redacted"} 3`) || !strings.Contains(mt, `rule="card",action="redacted"} 1`) {
@@ -836,9 +841,10 @@ func TestAIBudgetHoldsUnderConcurrency(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	// Each admitted request settles to 18 tokens and reserves 66 meanwhile: reservations never pass 1000,
-	// so at most 55 settle, and at least 15 fit even if every one reserved at once.
-	if n := ok.Load(); n < 15 || n*18 > 1000 || int(n) != up.count() || ok.Load()+refused.Load() != 100 {
+	// Each admitted request settles to 18 tokens and reserves its estimate plus 60 (67) meanwhile:
+	// reservations never pass 1000, so at most 55 settle, and 14 fit even if every one reserved at once.
+	reserved := estimateTokens(budgetReq("gpt-4o", 60)) + 60
+	if n := ok.Load(); n < 1000/reserved || n*18 > 1000 || int(n) != up.count() || ok.Load()+refused.Load() != 100 {
 		t.Errorf("admitted %d refused %d upstream %d", ok.Load(), refused.Load(), up.count())
 	}
 }

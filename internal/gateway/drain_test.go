@@ -233,9 +233,9 @@ func TestDrainReleasesLeaseAndKeepsFollowingTheCluster(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.Run(ctx, ks, 20*time.Millisecond) }()
 	waitFor(t, "ready", s.Ready)
-	waitFor(t, "old leads", func() bool { // isLeader is also true before the elector starts
+	waitFor(t, "old leads", func() bool {
 		holder, _, _ := api.leaseSpec("setura-system", "setura-gateway")
-		return strings.HasPrefix(holder, "old") && ks.elect.Load() != nil && ks.isLeader()
+		return strings.HasPrefix(holder, "old") && ks.isLeader()
 	})
 	waitFor(t, "status written", func() bool { return api.get("gateways", "infra", "edge")["status"] != nil })
 
