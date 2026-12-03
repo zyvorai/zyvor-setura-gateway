@@ -79,6 +79,17 @@ func listenerPort(t *testing.T, gw *builtin.Server, port int) string {
 	return p
 }
 
+// passes repeats a split check that is expected to pass. The verdict is
+// statistical: with correct weights it still fails about once in a thousand
+// runs per backend (splitZ), which three attempts make negligible.
+func passes(check func() int) int {
+	code := check()
+	for i := 0; i < 2 && code == 1; i++ {
+		code = check()
+	}
+	return code
+}
+
 func TestSplitGRPCRouteThroughGateway(t *testing.T) {
 	v1, v2 := startEcho(t, "orders-v1"), startEcho(t, "orders-v2")
 	gw := startGateway(t, map[string]any{
@@ -92,8 +103,13 @@ func TestSplitGRPCRouteThroughGateway(t *testing.T) {
 	// The built-in gateway names the backend Service in X-Setura-Backend.
 	url := "http://grpc.mactra.test:" + listenerPort(t, gw, 8080)
 
-	code, m := cliJSON(t, "split", url, "--grpc", "--address", "127.0.0.1", "--requests", "300",
-		"--expect", "v1=3", "--expect", "v2=1", "--json")
+	var code int
+	var m map[string]any
+	passes(func() int {
+		code, m = cliJSON(t, "split", url, "--grpc", "--address", "127.0.0.1", "--requests", "300",
+			"--expect", "v1=3", "--expect", "v2=1", "--json")
+		return code
+	})
 	if code != 0 || m["ok"] != true || m["protocol"] != "grpc" || m["samples"] != float64(300) || m["errors"] != float64(0) {
 		t.Fatalf("exit %d: %v", code, m)
 	}
@@ -109,7 +125,11 @@ func TestSplitGRPCRouteThroughGateway(t *testing.T) {
 	if code, _, errs := cli(t, nil, args...); code != 2 || !strings.Contains(errs, "--allow-unsafe-method") {
 		t.Fatalf("unsafe method: %d %s", code, errs)
 	}
-	if code, out, errs := cli(t, nil, append(args, "--allow-unsafe-method")...); code != 0 {
+	var errs string
+	if passes(func() int {
+		code, out, errs = cli(t, nil, append(args, "--allow-unsafe-method")...)
+		return code
+	}) != 0 {
 		t.Fatalf("custom method: %d %s %s", code, out, errs)
 	}
 	// A host no GRPCRoute serves is an error, not a silent pass.

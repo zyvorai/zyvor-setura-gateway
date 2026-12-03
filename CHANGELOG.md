@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Followers wrote status once at startup.** With `--leader-elect`, every replica patched Gateway API status before its elector had started. A replica now writes only while it holds the Lease.
+- Flaky tests that turned CI red: the PII access-log check, the AI budget concurrency bound, two checks that assumed access records are stored in request order, and the gRPC split check.
+
 ### Fixed: found by a customer-view test pass
 
 - **The Helm chart did not grant what the controller needs.** Its ClusterRole lacked `tcproutes`, `udproutes`, `listenersets` and `backendtlspolicies` (and their status), and `list`/`watch` on Secrets and ConfigMaps. After a Helm install those routes and policies were silently not served (the 0.9.1 chart has the same gap; `setura gateway install` was correct).

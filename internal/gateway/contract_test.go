@@ -243,8 +243,14 @@ func TestContractBlock(t *testing.T) {
 		t.Errorf("blocked requests reached the backend (%d)", n)
 	}
 	s.FlushAccessLog()
-	lines := accessLines(t, log)
-	if l := lines[1]; l["status"].(float64) != 404 || l["contract"] != "unknown_endpoint" || l["contract_mode"] != "block" || !strings.HasPrefix(l["error"].(string), "contract:") {
+	// Records of separate connections may be written out of request order.
+	var l map[string]any
+	for _, line := range accessLines(t, log) {
+		if line["path"] == "/nope/1" {
+			l = line
+		}
+	}
+	if l == nil || l["status"].(float64) != 404 || l["contract"] != "unknown_endpoint" || l["contract_mode"] != "block" || !strings.HasPrefix(l["error"].(string), "contract:") {
 		t.Errorf("log %v", l)
 	}
 }
