@@ -373,6 +373,9 @@ func TestShadowGRPCTrailersOnlyStatus(t *testing.T) {
 	if r.Status != "5" {
 		t.Fatalf("%+v", r)
 	}
+	// The call can finish before the request body is read to its end, which is what
+	// starts the mirror: waiting on mirrorWG alone would race that start.
+	waitFor(t, "the mirror comparison", func() bool { return s.shadow.Summary().Compared == 1 })
 	s.mirrorWG.Wait()
 	if sum := s.shadow.Summary(); sum.Compared != 1 || sum.Matched != 1 {
 		t.Fatalf("both sides answered Trailers-Only status 5: %+v", sum.Recent)
