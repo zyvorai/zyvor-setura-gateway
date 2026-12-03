@@ -66,12 +66,14 @@ jobs:
       - name: Install Envoy Gateway
         run: helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.8.6 -n envoy-gateway-system --create-namespace --wait --timeout 5m
       - name: Build the Setura image and load it into K3s
+        # Not :latest: for that tag the kubelet defaults to imagePullPolicy Always and would run
+        # the last published release instead of this build.
         run: |
-          docker build -t ghcr.io/zyvorai/zyvor-setura-gateway:latest .
-          docker save ghcr.io/zyvorai/zyvor-setura-gateway:latest | docker exec -i setura-k3s-smoke ctr -n k8s.io images import -
+          docker build -t ghcr.io/zyvorai/zyvor-setura-gateway:smoke .
+          docker save ghcr.io/zyvorai/zyvor-setura-gateway:smoke | docker exec -i setura-k3s-smoke ctr -n k8s.io images import -
       - run: scripts/cluster-smoke.sh bin/setura
       - name: Setura controller-mode smoke (its own controller, not Envoy)
-        run: SETURA_IMAGE=ghcr.io/zyvorai/zyvor-setura-gateway:latest scripts/controller-smoke.sh bin/setura
+        run: SETURA_IMAGE=ghcr.io/zyvorai/zyvor-setura-gateway:smoke scripts/controller-smoke.sh bin/setura
       - name: Cluster state on failure
         if: failure()
         run: |
