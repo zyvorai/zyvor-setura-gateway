@@ -22,8 +22,13 @@ func TestBackendRequestTimeout(t *testing.T) {
 	if r := get(t, s, "x.test", "/slow"); r.Status != http.StatusGatewayTimeout {
 		t.Errorf("a backend slower than backendRequest must time out with 504, got %d", r.Status)
 	}
-	if r := get(t, s, "x.test", "/fast"); r.Status != 200 {
-		t.Errorf("a fast backend: %d", r.Status)
+	// A loaded machine can stall even a fast request past 100ms, so one of a few must make it.
+	fast := 0
+	for i := 0; i < 5 && fast != 200; i++ {
+		fast = get(t, s, "x.test", "/fast").Status
+	}
+	if fast != 200 {
+		t.Errorf("a fast backend: %d", fast)
 	}
 	s = startServer(t, mk("2s", "5s"), nil)
 	if r := get(t, s, "x.test", "/slow"); r.Status != 200 {

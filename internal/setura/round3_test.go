@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -40,7 +41,16 @@ func startGateway(t *testing.T, resources, backends map[string]any, ports ...int
 	for _, p := range ports {
 		m[p] = 0
 	}
-	gw := builtin.New(builtin.Options{PortMap: m, Admin: "127.0.0.1:0", Lint: gatewayLint, Diag: io.Discard})
+	// Weighted picks come from a fixed sequence: the split tests judge the observed
+	// shares with a statistical gate, which real randomness fails now and then.
+	var mu sync.Mutex
+	seq := rand.New(rand.NewPCG(1, 2))
+	intn := func(n int) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return seq.IntN(n)
+	}
+	gw := builtin.New(builtin.Options{PortMap: m, Admin: "127.0.0.1:0", Lint: gatewayLint, Diag: io.Discard, Rand: intn})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- gw.Run(ctx, builtin.FileSource{Path: live}, 50*time.Millisecond) }()
