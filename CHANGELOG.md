@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed: found by a customer-view test pass
+
+- **The Helm chart did not grant what the controller needs.** Its ClusterRole lacked `tcproutes`, `udproutes`, `listenersets` and `backendtlspolicies` (and their status), and `list`/`watch` on Secrets and ConfigMaps. After a Helm install those routes and policies were silently not served (the 0.9.1 chart has the same gap; `setura gateway install` was correct).
+- **The pre-commit hook passed broken files.** `setura lint --snapshot a.json b.json` read only `a.json` and ignored the rest. `lint` now refuses extra arguments with exit 2, and the hook lints every changed file.
+- `gateway run` and `gateway up` print the admin address once instead of twice.
+- `setura gateway status -h` and `gateway install --check -h` exit 0.
+- `make e2e` stops with an explanation under macOS's bash 3.2 or LibreSSL instead of reporting false failures.
+
 ### Fixed: quickstart from a clean host
 
 - `install.sh --dry-run` without `--version` printed a `.../download/vlatest/...` URL; it now shows the real latest release (or a `LATEST` placeholder offline). The README quickstart downloads `install.sh` and the demo file first.

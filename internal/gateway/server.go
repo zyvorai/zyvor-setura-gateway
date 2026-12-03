@@ -651,7 +651,6 @@ func (s *Server) Run(ctx context.Context, src Source, interval time.Duration) er
 		if s.meter != nil {
 			note = ", /usage /usage.csv /plans" + note
 		}
-		s.diag("admin http://%s (/ready /config /stats /status /shadow%s)", a, note)
 		s.diag("admin http://%s (/ready /config /stats /status /shadow /contract%s)", a, note)
 	}
 	write := func() {

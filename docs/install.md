@@ -72,6 +72,13 @@ every `gateway install` option (`namespace`, `image`, `className`, `replicas`,
 (Prometheus Operator CRDs; off by default). Printing the plain manifests
 instead is still `setura gateway install`.
 
+**Between releases, a checkout is ahead of the published image.** The chart in a
+checkout of `main` (and `setura gateway install` from a binary built from `main`)
+still names the image of the last release, but may pass flags that image does not
+know (`--shutdown-delay`, `/live` after 0.9.1), so the pod never becomes ready.
+Install the published chart, check out the release tag, or build and push your own
+image and set `image.repository` and `image.tag` (`gateway install --image`).
+
 ## Docker
 
     docker run --rm ghcr.io/zyvorai/zyvor-setura-gateway:latest version

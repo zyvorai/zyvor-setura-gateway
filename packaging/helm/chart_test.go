@@ -82,6 +82,30 @@ func TestChartMatchesGatewayInstall(t *testing.T) {
 	}
 }
 
+// The chart must grant exactly what `setura gateway install` grants. A missing
+// resource is silent at run time: the controller skips a collection it may not
+// list, so its routes are simply never served.
+func TestChartClusterRoleMatchesInstall(t *testing.T) {
+	clusterRole := func(yaml string) string {
+		for _, doc := range regexp.MustCompile(`(?m)^---\s*$`).Split(yaml, -1) {
+			if !regexp.MustCompile(`(?m)^kind: ClusterRole\s*$`).MatchString(doc) {
+				continue
+			}
+			_, rules, _ := strings.Cut(doc, "\nrules:\n")
+			return strings.TrimSpace(rules)
+		}
+		return ""
+	}
+	b, err := os.ReadFile("setura/templates/rbac.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := clusterRole(gateway.Install(gateway.InstallOptions{CreateAdminSecret: true}))
+	if got := clusterRole(string(b)); want == "" || got != want {
+		t.Fatalf("chart ClusterRole differs from `setura gateway install`\nchart:\n%s\ninstall:\n%s", got, want)
+	}
+}
+
 // TestChartHasEveryInstallOption keeps values.yaml in step with the flags of
 // `setura gateway install`.
 func TestChartHasEveryInstallOption(t *testing.T) {

@@ -10,10 +10,20 @@
 #   --only X    run only this check (name or number); repeatable
 #   --keep      keep the work dir (snapshots, logs, captured requests)
 #   -v          also print every passing assertion
+# bash 4 or newer and OpenSSL 1.1.1 or newer are required (macOS ships bash 3.2 and
+# LibreSSL: `brew install bash openssl@3` and put both first on PATH).
 # Environment: SETURA=path to the binary (default bin/setura, built with make build when
 # missing), E2E_DIR=work dir. Needs bash, curl, nc, openssl, xxd, gzip; jq is used (when found)
 # only to validate JSON. No Python. Exit status 1 when any check fails; skipped checks do not fail.
 set -u
+# bash 3.2 brace-expands the quoted JSON built below, and LibreSSL cannot make Ed25519
+# keys: both fail checks that the gateway itself passes, so refuse to start instead.
+if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+  echo "e2e: needs bash 4 or newer, this is $BASH_VERSION (macOS: brew install bash, then put it first on PATH)" >&2; exit 2
+fi
+if ! openssl genpkey -algorithm ed25519 >/dev/null 2>&1; then
+  echo "e2e: needs an openssl with Ed25519, found $(openssl version 2>/dev/null) (macOS: brew install openssl@3, then put it first on PATH)" >&2; exit 2
+fi
 
 cd "$(dirname "$0")/.." || exit 2
 SETURA=${SETURA:-bin/setura}

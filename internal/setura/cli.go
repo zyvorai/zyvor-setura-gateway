@@ -650,8 +650,14 @@ func run(injected *Cluster, args []string, stdout, stderr io.Writer) (int, error
 		rules := fs.Bool("rules", false, "list the lint rules and exit")
 		plansFile := fs.String("plans", "", "also check this gateway API plan file against the snapshot's routes (SET020-SET022)")
 		nsFlag()
-		if _, err := parse(fs, rest); err != nil {
+		extra, err := parse(fs, rest)
+		if err != nil {
 			return 2, err
+		}
+		if len(extra) > 0 {
+			// Ignoring a second file would report it as clean without reading it.
+			fmt.Fprintf(stderr, "setura lint: unexpected argument %q: pass one snapshot with --snapshot FILE\n", extra[0])
+			return 2, usageError{"argument"}
 		}
 		if *rules {
 			for _, r := range Rules {
