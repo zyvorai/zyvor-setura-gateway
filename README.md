@@ -57,6 +57,8 @@ docker run --rm ghcr.io/zyvorai/zyvor-setura-gateway:latest version
 setura version
 ```
 
+**Release and `main`.** This README describes `main`. The latest release is 0.9.1: the binaries, `go install ...@latest` and the `latest` image give you that. It does not have what [CHANGELOG.md](CHANGELOG.md#unreleased) lists under Unreleased, for example `bench --threshold`, `{{name}}` variables in check files, `split --grpc` and `tls://`, `cors --expect-refused`, the `certs` table for several hosts and `--domain-expiry`, the `json`, `body_matches` and `retries` assertion keys, connect retries, graceful shutdown (`--shutdown-delay`), `--udp-max-sessions`, `--udp-drain-grace`, binding to a Gateway's `spec.addresses`, and path normalisation on by default. For those, build `main`: `go install github.com/zyvorai/zyvor-setura-gateway/cmd/setura@main`.
+
 **Run a gateway and verify it in 30 seconds**, with no Kubernetes and no Envoy:
 
 ```sh
@@ -68,7 +70,7 @@ setura gateway up examples/builtin-demo.json
 demo backend orders-v1      http://127.0.0.1:19101
 demo backend orders-v2      http://127.0.0.1:19102
 serving setura-demo/dev/web http://orders.mactra.test (listening on 127.0.0.1:8080)
-admin http://127.0.0.1:19000 (/ready /config /stats /status)
+admin http://127.0.0.1:19000 (/ready /config /stats /status /shadow /contract)
 ```
 
 The demo is a 90/10 canary. In another terminal:
@@ -338,7 +340,7 @@ Setura is complementary to the tools that read cluster state:
 | --- | --- | --- |
 | [`gwctl`](https://github.com/kubernetes-sigs/gwctl) | Read-only inspection of Gateway API resources and attached policies | A real request through the listener, and an offline lint |
 | [`egctl`](https://gateway.envoyproxy.io/docs/tasks/operations/egctl/) | Envoy Gateway config translation and status | Controller-neutral client checks and rollout gates, plus a gateway of its own so Envoy is optional |
-| [Gateway API conformance suite](https://gateway-api.sigs.k8s.io/concepts/conformance) | Proving an *implementation* meets the spec | Proving *your routes* behave, on every deploy |
+| [Gateway API conformance suite](https://gateway-api.sigs.k8s.io/docs/conformance/) | Proving an *implementation* meets the spec | Proving *your routes* behave, on every deploy |
 
 ## Built into Zyvor Kubeza
 
