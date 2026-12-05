@@ -30,7 +30,7 @@ catches corruption but not a compromised download host. It never uses sudo.
 `SETURA_BASE_URL` overrides the download base for mirrors and tests
 (`--version` is then required); `SETURA_COSIGN` names the cosign executable.
 Releases before 0.7.0 carry no signature bundle: with `cosign` installed they
-need `--no-signature-check`;
+need `--no-signature-check`.
 `sh scripts/test-install.sh` exercises it against a local fake release with a
 fake cosign.
 
