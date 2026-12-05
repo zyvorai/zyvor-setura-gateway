@@ -15,7 +15,7 @@
 [![Contact sales](https://img.shields.io/badge/Contact_sales-1d1d1f?style=for-the-badge)](mailto:sales@zyvor.dev?subject=Zyvor%20Setura)
 [![Website](https://img.shields.io/badge/Website-66d4cf?style=for-the-badge&labelColor=1d1d1f)](https://zyvorai.github.io/zyvor-setura-gateway/)
 
-[Quickstart](#quickstart) · [Commands](#commands) · [Lint](#lint-your-routes-before-traffic-does) · [Change safely](#change-it-without-guessing) · [Route map](docs/map-ai.md) · [Operators guide](docs/operators.md) · [Pricing](#pricing-and-licensing)
+[Dependencies](#dependencies) · [Quickstart](#quickstart) · [Commands](#commands) · [Lint](#lint-your-routes-before-traffic-does) · [Change safely](#change-it-without-guessing) · [Route map](docs/map-ai.md) · [Operators guide](docs/operators.md) · [Pricing](#pricing-and-licensing)
 
 <img src="assets/hero.png" alt="Zyvor Setura: know what actually answers. A terminal shows setura explain passing DNS, TCP, TLS, HTTP and backend checks." width="100%">
 
@@ -43,6 +43,93 @@ It is one static Go binary for macOS and Linux. It reads through your existing `
 | **Evidence you can cite** | Every result is structured JSON with per-stage state. `ai` extracts numbered evidence and can ask a local Ollama model, which must cite evidence IDs or its answer is rejected. |
 | **No cluster needed to lint** | `lint` and `map` work on a saved snapshot, so route review runs on a laptop or in CI. |
 | **Honest exit codes** | `0` passed, `1` an observed failure, `2` a setup or usage error. A typo never looks like an outage. |
+
+## Dependencies
+
+The `setura` binary is static and needs no runtime libraries. What you need depends on how you install it and which features you use.
+
+| What you do | What it needs |
+| --- | --- |
+| Release archive with `install.sh` | `curl` (or `wget` together with `--version`), `tar`, `gzip`, `awk`, `sha256sum` or `shasum`, CA certificates. `cosign` is optional (signature check) |
+| `.deb` / `.rpm` package ([docs/install.md](docs/install.md)) | Nothing beyond the package manager |
+| `go install`, or building from source | Go 1.27 or later; for a checkout also `git` and `make` |
+| Container image | Docker or a compatible runtime |
+| Built-in gateway demo below, `explain`, `bench`, `lint` on a saved snapshot | The binary (`curl` to fetch the demo config) |
+| Commands that read a cluster (`snapshot`, `inspect`, `publish`, `gate`, `doctor`, `map -n`, ...) | `kubectl` and a kubeconfig |
+| In-cluster controller (`setura gateway install`) | `kubectl`, [Gateway API CRDs](docs/install-options.md#gateway-api-crds), and `openssl` if you create the admin token yourself |
+| Helm chart | Helm 3 or later, `kubectl`, Gateway API CRDs |
+| Envoy Gateway walkthrough below | `kubectl`, Helm 3 or later, a cluster, Envoy Gateway (installed with Helm) |
+| `ai --provider ollama` | A local [Ollama](https://ollama.com/) with a model, or another OpenAI-compatible endpoint ([docs/ai.md](docs/ai.md)) |
+| Shared rate limits | A Redis server that the gateway can reach ([docs/shared-rate-limits.md](docs/shared-rate-limits.md)) |
+| `doctor gateway` naming the process on a busy port | `lsof` (optional) |
+| `make test` | A C compiler (the tests run with `-race`) |
+| `make e2e` | `bash` 4 or later, OpenSSL 1.1.1 or later, `curl`, `nc`, `xxd`, `gzip`; `jq` optional |
+
+**macOS (Homebrew)**
+
+```sh
+# curl, tar and shasum ship with macOS, so install.sh needs nothing extra
+brew install go                      # go install / build from source
+brew install kubernetes-cli helm     # cluster commands and the Helm chart
+brew install cosign                  # optional: verify release signatures
+brew install ollama                  # optional: local model for `setura ai`
+brew install colima docker && colima start   # optional: container image
+xcode-select --install               # git, make and a C compiler
+brew install bash openssl@3 jq       # only for `make e2e`; put bash and openssl@3 first on PATH
+```
+
+**Ubuntu / Debian**
+
+```sh
+sudo apt-get update
+sudo apt-get install -y curl ca-certificates tar gzip openssl
+sudo apt-get install -y git make build-essential          # build from source and test
+sudo apt-get install -y docker.io                         # optional: container image
+sudo apt-get install -y lsof jq netcat-openbsd xxd        # optional: doctor and `make e2e`
+```
+
+**Fedora / RHEL (and rebuilds such as Rocky Linux)**
+
+```sh
+sudo dnf install -y ca-certificates tar gzip openssl      # curl is preinstalled
+sudo dnf install -y git make gcc                          # build from source and test
+sudo dnf install -y moby-engine                           # optional, Fedora; on RHEL see https://docs.docker.com/engine/install/rhel/
+sudo dnf install -y lsof jq nmap-ncat xxd                 # optional: doctor and `make e2e`; on RHEL 9 use vim-common instead of xxd
+```
+
+**Go on Linux.** Distribution packages can be older than 1.27 (Ubuntu 24.04 ships 1.22). Fedora and Rocky Linux 9 offered 1.27 at the time of writing (`sudo dnf install -y golang`, then check `go version`). Otherwise use the official archive, and compare its SHA-256 with the one on [go.dev/dl](https://go.dev/dl/):
+
+```sh
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+curl -fsSLO "https://go.dev/dl/go1.27.4.linux-${ARCH}.tar.gz"
+sha256sum "go1.27.4.linux-${ARCH}.tar.gz"
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "go1.27.4.linux-${ARCH}.tar.gz"
+export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"   # `go install` puts setura in ~/go/bin
+```
+
+**`kubectl`, Helm and cosign on Linux** (cosign is optional):
+
+```sh
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+KUBECTL_VERSION=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
+curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
+curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256"
+echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check && sudo install -m 0755 kubectl /usr/local/bin/kubectl
+
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash   # the Helm project's install script
+
+curl -fsSLO "https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-${ARCH}"
+curl -fsSLO https://github.com/sigstore/cosign/releases/latest/download/cosign_checksums.txt
+grep " cosign-linux-${ARCH}\$" cosign_checksums.txt | sha256sum --check && sudo install -m 0755 "cosign-linux-${ARCH}" /usr/local/bin/cosign
+```
+
+**Cluster components.** Setura's own gateway needs the Gateway API CRDs, which neither it nor its chart installs:
+
+```sh
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+```
+
+Envoy Gateway is needed only for `publish` and the walkthrough below; its install command is there. Setura's own gateway does not use it.
 
 ## Quickstart
 
