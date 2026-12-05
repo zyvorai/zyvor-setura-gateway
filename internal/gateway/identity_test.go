@@ -417,11 +417,13 @@ func TestAccessLogExclude(t *testing.T) {
 func TestAccessLogSample(t *testing.T) {
 	s, buf := logServer(t, func(o *Options) { o.Obs.AccessLogSample = 1000 })
 	get(t, s, "a.test", "/one")
+	s.FlushAccessLog() // the sampler counts requests as they finish: /one must finish first
 	get(t, s, "a.test", "/two")
 	get(t, s, "a.test", "/three")
 	if r := get(t, s, "bad.test", "/e1"); r.Status != 500 {
 		t.Fatalf("status %d", r.Status)
 	}
+	s.FlushAccessLog()
 	get(t, s, "bad.test", "/e2")
 	s.FlushAccessLog()
 	var paths []string

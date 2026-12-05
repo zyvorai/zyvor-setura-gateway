@@ -123,6 +123,7 @@ func TestServerUIStateCarriesHistory(t *testing.T) {
 		get(t, s, "x.test", "/")
 	}
 	get(t, s, "x.test", "/") // matched
+	s.FlushAccessLog()       // a request is counted after its response is written
 	s.hist.sample()
 	st, ok := s.UIState().(map[string]any)
 	if !ok {

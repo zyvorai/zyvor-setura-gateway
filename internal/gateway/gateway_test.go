@@ -401,10 +401,11 @@ func TestStatsAndAccessLog(t *testing.T) {
 	be, _ := upstreams(t, "a")
 	var buf syncBuf
 	s := startServer(t, snap(httpGateway(""), map[string]m{"r": route("", rule("/ok", ref("a", 1)))}, be), func(o *Options) { o.AccessLog = &buf })
-	get(t, s, "x.test", "/ok")
-	get(t, s, "x.test", "/ok")
-	get(t, s, "x.test", "/nope")
-	s.FlushAccessLog()
+	// A record is queued after its response is written: flush between requests to keep their order.
+	for _, p := range []string{"/ok", "/ok", "/nope"} {
+		get(t, s, "x.test", p)
+		s.FlushAccessLog()
+	}
 	st := s.Stats().Snapshot()
 	if st["requests"].(int64) != 3 || st["unmatched"].(int64) != 1 {
 		t.Fatalf("stats %v", st)
