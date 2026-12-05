@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The dashboard's "needs a token" page says where the token comes from and how to set a new one.
+
 ### Fixed
 
 - **Followers wrote status once at startup.** With `--leader-elect`, every replica patched Gateway API status before its elector had started. A replica now writes only while it holds the Lease.
