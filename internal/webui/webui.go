@@ -265,7 +265,10 @@ func (s *srv) guard(f http.HandlerFunc) http.HandlerFunc {
 const denied = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setura</title>
 <body style="font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:32rem;margin:18vh auto;padding:0 1.5rem;color:#1d1d1f">
 <h1 style="font-weight:600;letter-spacing:-.02em">This dashboard needs a token</h1>
-<p>Open it once with the token you started it with, for example <code>/?token=YOUR_TOKEN</code>. The browser then remembers it for this session.</p>`
+<p>Open it once with the token you started it with, for example <code>/?token=YOUR_TOKEN</code>. The browser then remembers it for this session.</p>
+<h2 style="font-size:1.05rem;font-weight:600;margin-top:2rem">Where is the token?</h2>
+<p>There is no username or password. Whoever started Setura chose the token, with <code>--token</code> (<code>setura ui</code>), <code>--ui-token</code> (<code>setura gateway run</code>, <code>setura watch</code>) or the <code>SETURA_UI_TOKEN</code> environment variable. Check that command line, service unit or container environment.</p>
+<p>To set a new one, generate a value (<code>openssl rand -hex 32</code>), restart Setura with it, and open <code>/?token=</code> followed by that value.</p>`
 
 func (s *srv) index(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
