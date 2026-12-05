@@ -67,7 +67,7 @@ for i in $(seq 1 "$rounds"); do
   if [ "$rc" != 0 ]; then
     bad=$((bad + 1))
     grep -E 'first error|^latency' load.log || true
-    for p in $(kubectl -n setura-system get pods -o name); do echo "== $p"; kubectl -n setura-system logs "$p" --since=60s | grep -E '"status":50[0-9]' | head -4 | cut -c1-600; done
+    for p in $(kubectl -n setura-system get pods -o name); do echo "== $p"; kubectl -n setura-system logs "$p" --since=60s | grep -E '"status":50[0-9]' | head -4 | cut -c1-900 || true; done
   fi
   sleep 10
 done
