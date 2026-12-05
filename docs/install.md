@@ -14,7 +14,7 @@ release process is described in [release-process.md](release-process.md).
 ## install.sh
 
     sh install.sh                      # latest release into ~/.local/bin
-    sh install.sh --version 0.6.0      # a specific release
+    sh install.sh --version 0.9.0      # a specific release
     sh install.sh --prefix /usr/local  # system-wide (needs write access)
     sh install.sh --dry-run            # print the plan, change nothing
     sh install.sh --uninstall          # remove the binary and man page again
@@ -28,7 +28,9 @@ is missing or wrong; `--no-signature-check` skips that, `--require-signature`
 makes cosign mandatory. Without cosign only the checksum is verified, which
 catches corruption but not a compromised download host. It never uses sudo.
 `SETURA_BASE_URL` overrides the download base for mirrors and tests
-(`--version` is then required); `SETURA_COSIGN` names the cosign executable;
+(`--version` is then required); `SETURA_COSIGN` names the cosign executable.
+Releases before 0.7.0 carry no signature bundle: with `cosign` installed they
+need `--no-signature-check`;
 `sh scripts/test-install.sh` exercises it against a local fake release with a
 fake cosign.
 
@@ -60,6 +62,13 @@ has been checked structurally and with libarchive but not installed with
 `rpm` itself.
 
 ## Kubernetes: Helm chart
+
+The chart needs the Gateway API CRDs and does not install them. Some
+distributions ship them; where `kubectl get crd gatewayclasses.gateway.networking.k8s.io`
+finds nothing, `helm install` fails with `no matches for kind "GatewayClass"`.
+Install them first ([CRDs](install-options.md#gateway-api-crds)):
+
+    kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
 
     helm install setura oci://ghcr.io/zyvorai/charts/setura --version X.Y.Z
     helm install setura packaging/helm/setura          # from a checkout
