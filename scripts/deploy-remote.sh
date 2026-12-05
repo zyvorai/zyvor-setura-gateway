@@ -106,7 +106,10 @@ if [[ $MODE == container ]]; then
     ./ "${TARGET}:zyvor-setura-gateway/"
   run_ssh "systemctl --user disable --now ${UNITS[*]} 2>/dev/null || true
     cd $DIR
-    [ -f .env ] || { umask 077; printf 'SETURA_UI_TOKEN=%s\n' \"\$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')\" > .env; }
+    (umask 077; touch .env)
+    for v in SETURA_UI_TOKEN SETURA_ADMIN_TOKEN; do
+      grep -q \"^\$v=\" .env || printf '%s=%s\n' \"\$v\" \"\$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')\" >> .env
+    done
     D=\$($docker_cmd)
     \$D compose --env-file .env build --build-arg VERSION='$VERSION'
     SETURA_BIND='$BIND' SETURA_PORT='$PORT' SETURA_UI_PORT='$UI_PORT' SETURA_ADMIN_PORT='$ADMIN_PORT' \$D compose --env-file .env up -d"
@@ -179,7 +182,14 @@ for _ in $(seq 1 30); do
   if run_ssh "curl -fs http://127.0.0.1:${ADMIN_PORT}/ready >/dev/null"; then healthy=1; break; fi
   sleep 1
 done
-[[ $healthy == 1 ]] || { run_ssh "journalctl --user -u setura-gateway -n 20 --no-pager 2>/dev/null || true"; fail "gateway did not become ready"; }
+if [[ $healthy != 1 ]]; then
+  if [[ $MODE == container ]]; then
+    run_ssh "D=\$($docker_cmd); cd $DIR && \$D compose --env-file .env logs --tail=20 gateway 2>&1 || true"
+  else
+    run_ssh "journalctl --user -u setura-gateway -n 20 --no-pager 2>/dev/null || true"
+  fi
+  fail "gateway did not become ready"
+fi
 ok "gateway ready"
 
 split=$(run_ssh "for i in \$(seq 1 200); do curl -s -D - -o /dev/null http://127.0.0.1:${PORT}/checkout | tr -d '\r' | grep -i '^x-setura-backend'; done | sort | uniq -c")

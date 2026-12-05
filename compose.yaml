@@ -21,9 +21,12 @@ services:
       - --config=/etc/setura/gateway.json
       - --bind=0.0.0.0
       - --admin=0.0.0.0:19000
+      - --admin-open-ready
       - --ui=0.0.0.0:9090
     environment:
       SETURA_UI_TOKEN: "${SETURA_UI_TOKEN:?set SETURA_UI_TOKEN in .env}"
+      # Required: the admin endpoint listens on 0.0.0.0 inside the container.
+      SETURA_ADMIN_TOKEN: "${SETURA_ADMIN_TOKEN:?set SETURA_ADMIN_TOKEN in .env}"
     volumes:
       - ./deploy/gateway.json:/etc/setura/gateway.json:ro
     ports:
