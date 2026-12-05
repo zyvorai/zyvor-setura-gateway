@@ -171,9 +171,16 @@ func TestGatewayAddressBindsPerGateway(t *testing.T) {
 	echoRoundTrip(t, s.Addr(9203), "B")
 	// 127.0.0.1 must not reach the 127.0.0.2 listener.
 	_, port, _ := net.SplitHostPort(s.Addr(9203))
+	// The port is ephemeral, so something else may hold it on 127.0.0.1: what must
+	// not happen is that backend B answers there.
 	if c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), time.Second); err == nil {
-		_ = c.Close()
-		t.Errorf("127.0.0.1:%s answered but the listener is bound to 127.0.0.2", port)
+		defer func() { _ = c.Close() }()
+		_, _ = io.WriteString(c, "hi")
+		_ = c.(*net.TCPConn).CloseWrite()
+		_ = c.SetReadDeadline(time.Now().Add(time.Second))
+		if got, _ := io.ReadAll(c); string(got) == "B:hi" {
+			t.Errorf("127.0.0.1:%s reaches the listener that is bound to 127.0.0.2", port)
+		}
 	}
 }
 
