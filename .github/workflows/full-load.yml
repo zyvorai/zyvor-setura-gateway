@@ -52,7 +52,7 @@ jobs:
         if: always()
         run: |
           n=$(cat race-log.* 2>/dev/null | grep -c 'WARNING: DATA RACE' || true); echo "data race reports: $n"
-          cat race-log.* 2>/dev/null | head -300; [ "$n" = 0 ]
+          cat race-log.* 2>/dev/null | head -300 || true; [ "$n" = 0 ]
       - uses: actions/upload-artifact@v7
         if: always()
         with:
