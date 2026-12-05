@@ -50,14 +50,17 @@ Attached to each release as `setura_X.Y.Z_amd64.deb`, `setura_X.Y.Z_arm64.deb`,
 
     sudo dpkg -i setura_X.Y.Z_amd64.deb
     sudo rpm -i setura-X.Y.Z-1.x86_64.rpm
+    sudo dnf install ./setura-X.Y.Z-1.x86_64.rpm   # Fedora: rpm 6 refuses a plain `rpm -i` of an unsigned package
 
 They install `/usr/bin/setura`, the man page, shell completions, and under
 `/usr/share/doc/setura` the licence files and example systemd units
 (`examples/systemd`, also in `packaging/systemd/`). Nothing is enabled or
 started. The packages are built without dpkg or rpm by `tools/mkpkg`
-(`make dist package`); the `.deb` is checked structurally in tests, the `.rpm`
-has been checked structurally and with libarchive but not installed with
-`rpm` itself.
+(`make dist package`); the `.deb` is checked structurally in tests, CI
+installs the `.rpm` with `rpm` on Rocky Linux 9 and with `dnf` on Fedora; the
+package is not GPG signed (verify it through `checksums.txt`). The `.rpm`
+files of 0.9.0 and 0.9.1 are refused by `rpm`; use the archive or `install.sh`
+for those releases.
 
 ## Kubernetes: Helm chart
 
