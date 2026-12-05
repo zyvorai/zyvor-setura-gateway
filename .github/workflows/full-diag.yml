@@ -1,0 +1,28 @@
+name: Full suite - diagnose flaky e2e checks
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-diag.yml", "ci/full-suite/diag-*.sh"]
+permissions:
+  contents: read
+jobs:
+  header-timeout:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - if: runner.os == 'macOS'
+        run: |
+          brew list bash >/dev/null 2>&1 || brew install bash
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      - run: make build
+      - run: bash ci/full-suite/diag-header-timeout.sh 80
