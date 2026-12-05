@@ -39,6 +39,19 @@ jobs:
           bin/setura lint --snapshot examples/builtin-demo.json
           kill $GW || true
           cat gateway.log
+      - name: Compose demo stack comes up (what deploy-remote.sh --container runs)
+        if: runner.os == 'Linux'
+        run: |
+          export SETURA_UI_TOKEN=$(openssl rand -hex 24) SETURA_ADMIN_TOKEN=$(openssl rand -hex 24)
+          docker compose up -d --build
+          ok=0
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:18092/ready >/dev/null && ok=1 && break; sleep 1; done
+          [ $ok = 1 ] || { docker compose logs --tail=40 gateway; exit 1; }
+          # The admin API itself stays behind the token.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18092/config)" = 401
+          for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:18090/checkout && break; sleep 1; done
+          curl -sf http://127.0.0.1:18090/checkout
+          docker compose down
   # Flake hunting, fuzz seed regression and a benchmark/load smoke. No performance thresholds:
   # shared CI runners are too noisy to gate on; numbers belong in docs/performance.md.
   stress:

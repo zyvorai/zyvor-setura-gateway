@@ -151,4 +151,4 @@ and the image carries a BuildKit SBOM attestation.
 - It enables lingering for the SSH user so the units survive logout, which is the one system-level setting it changes.
 - The smoke test checks the 90/10 canary split, a 404 for an unmatched path and the dashboard API.
 - `--uninstall` removes the units and containers and leaves `~/zyvor-setura-gateway` (config and `.env`) in place.
-- `--container` uses `compose.yaml`; the dashboard token is generated on the host into `.env` (mode 600) and never printed. If the SSH user is not in the `docker` group, it falls back to `sudo docker`.
+- `--container` uses `compose.yaml`; the dashboard and admin tokens are generated on the host into `.env` (mode 600) and never printed (the admin endpoint listens on `0.0.0.0` inside the container, so it needs one; `/ready` and `/live` stay open for health checks). If the SSH user is not in the `docker` group, it falls back to `sudo docker`.

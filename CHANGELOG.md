@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **The compose demo stack did not start.** `compose.yaml` binds the admin endpoint to `0.0.0.0` inside the container without a token, which the gateway refuses, so `scripts/deploy-remote.sh --container` ended with "gateway did not become ready". The script now generates an admin token next to the dashboard token (also into an existing `.env`), and its failure message shows the container log.
 - **The `.rpm` packages could not be installed.** `rpm -i` refused them on Fedora and Rocky Linux 9 with `invalid signature tag Archivesize (1046)` (releases 0.9.0 and 0.9.1 included): the main header repeated the payload size that rpm takes from the signature header, and carried no payload digest, which rpm 6 requires. CI now installs the built package with real `rpm`.
 - **Followers wrote status once at startup.** With `--leader-elect`, every replica patched Gateway API status before its elector had started. A replica now writes only while it holds the Lease.
 - Flaky tests that turned CI red: the PII access-log check, the AI budget concurrency bound, two checks that assumed access records are stored in request order, and the gRPC split check.
