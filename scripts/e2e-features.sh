@@ -1152,7 +1152,8 @@ check_traffic_shaping() {
   secs=$(printf '%s' "${t##* }" | awk '{printf "%d", $1*10}')
   between "20k/s response limit makes 40000 bytes take about 2s (x10: $secs)" "$secs" 12 40
   local t0=$SECONDS closed=""
-  ( exec 3<>"/dev/tcp/127.0.0.1/$GWP"; printf 'GET /ok HTTP/1.1\r\nHost: x\r\nX-Slow: ' >&3; timeout 6 cat <&3 >/dev/null 2>&1 ) ; closed=$((SECONDS - t0))
+  # read -t, not timeout(1): macOS before 26 has none, and the check then saw an instant "close".
+  ( exec 3<>"/dev/tcp/127.0.0.1/$GWP"; printf 'GET /ok HTTP/1.1\r\nHost: x\r\nX-Slow: ' >&3; read -r -d '' -t 6 -u 3 _ ) ; closed=$((SECONDS - t0))
   between "header-read-timeout 1s closes a client that never finishes its headers (${closed}s)" "$closed" 1 3
   local fds="" fd n=0
   for i in 1 2 3 4 5; do exec {fd}<>"/dev/tcp/127.0.0.1/$GWP"; fds="$fds $fd"; done
