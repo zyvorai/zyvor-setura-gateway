@@ -1,0 +1,24 @@
+name: Full suite - backend rollouts under load
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-backend-rollout.yml", "ci/full-suite/backend-rollout.sh"]
+permissions:
+  contents: read
+jobs:
+  backend:
+    name: replicas ${{ matrix.replicas }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        replicas: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: make build VERSION=main
+      - run: bash ci/full-suite/k3s.sh
+      - run: bash ci/full-suite/backend-rollout.sh ${{ matrix.replicas }} 6
