@@ -50,6 +50,7 @@
 - [Multi-cluster](multi-cluster.md): `--context` and `--all-contexts`.
 - [Alerting](alerting.md): webhook and Slack alerts.
 - [CI](ci.md): the GitHub Action, pre-commit hook, SARIF and annotations.
+- [CI runners](CI_RUNNERS.md): where this repository's own workflows run, and how to run the checks yourself.
 
 ## Change safely
 
