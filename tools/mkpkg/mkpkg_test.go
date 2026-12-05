@@ -199,6 +199,10 @@ func TestRPM(t *testing.T) {
 	if sig.str(273) != fmt.Sprintf("%x", sha256.Sum256(main.raw)) {
 		t.Error("header sha256 mismatch")
 	}
+	// rpm 6 needs the payload digest in the main header.
+	if d := main.strs(5092); len(d) != 1 || d[0] != fmt.Sprintf("%x", sha256.Sum256(payload)) || main.u32(5093)[0] != 8 {
+		t.Errorf("payload digest %v", d)
+	}
 	// region trailers cover every entry.
 	for _, h := range []struct {
 		h   rpmHdr
@@ -232,8 +236,14 @@ func TestRPM(t *testing.T) {
 		t.Fatal(err)
 	}
 	cpio, _ := io.ReadAll(zr)
-	if main.u32(1046)[0] != uint32(len(cpio)) || sig.u32(1007)[0] != uint32(len(cpio)) {
-		t.Error("payload size tags")
+	if sig.u32(1007)[0] != uint32(len(cpio)) {
+		t.Error("payload size tag")
+	}
+	// rpm merges the signature header into the main one and renames the payload
+	// size 1007 to ARCHIVESIZE (1046). A main header that already has 1046 is
+	// refused: "invalid signature tag Archivesize (1046)".
+	if _, ok := main.idx[1046]; ok {
+		t.Error("main header carries ARCHIVESIZE (1046), rpm refuses the package")
 	}
 	got := map[string]string{}
 	for len(cpio) > 0 {

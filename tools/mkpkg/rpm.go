@@ -226,7 +226,6 @@ func buildRPM(m meta, files []entry) ([]byte, error) {
 		tagStrArray(1040, groups...),
 		tagStr(1044, "(none)"),
 		tagInt32(1045, vflags...),
-		tagInt32(1046, uint32(len(payload))),
 		tagStrArray(1047, m.Name),
 		tagInt32(1048, rpmlibLE, rpmlibLE, rpmlibLE),
 		tagStrArray(1049, "rpmlib(CompressedFileNames)", "rpmlib(PayloadFilesHavePrefix)", "rpmlib(FileDigests)"),
@@ -243,6 +242,10 @@ func buildRPM(m meta, files []entry) ([]byte, error) {
 		tagStr(1125, "gzip"),
 		tagStr(1126, "9"),
 		tagInt32(5011, 8), // FILEDIGESTALGO: SHA-256
+		// rpm 6 refuses a package without a payload digest ("no digest").
+		tagStrArray(5092, fmt.Sprintf("%x", sha256.Sum256(compressed))), // PAYLOADDIGEST
+		tagInt32(5093, 8), // PAYLOADDIGESTALGO: SHA-256
+		tagStrArray(5097, fmt.Sprintf("%x", sha256.Sum256(payload))), // PAYLOADDIGESTALT: uncompressed
 	}
 	hdr := buildHeader(tags, tagRegionMain)
 

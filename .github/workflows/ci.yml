@@ -20,6 +20,15 @@ jobs:
       - run: make vet
       - run: make test
       - run: make build && bin/setura version
+      - name: The .rpm installs with real rpm (Fedora and Rocky Linux 9)
+        if: runner.os == 'Linux'
+        run: |
+          make dist package VERSION=0.0.0
+          check='setura version; rpm -V --nosignature setura; rpm -e setura; test ! -e /usr/bin/setura'
+          docker run --rm -v "$PWD/dist:/d:ro" rockylinux/rockylinux:9 bash -ec "rpm -i /d/setura-0.0.0-1.x86_64.rpm; $check"
+          # The package is not signed, so rpm 6 (Fedora) installs it through dnf.
+          docker run --rm -v "$PWD/dist:/d:ro" fedora:latest bash -ec "dnf install -y /d/setura-0.0.0-1.x86_64.rpm; $check"
+          rm -rf dist
       - name: Built-in gateway smoke (no Envoy, no cluster)
         run: |
           bin/setura gateway up examples/builtin-demo.json > gateway.log 2>&1 &

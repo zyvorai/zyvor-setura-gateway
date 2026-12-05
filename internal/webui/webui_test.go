@@ -109,6 +109,15 @@ func TestTokenRules(t *testing.T) {
 	if w.Code != 401 || strings.Contains(w.Body.String(), "<title>Setura</title>\n<style>") || !strings.Contains(w.Body.String(), "needs a token") {
 		t.Fatalf("index without token: %d", w.Code)
 	}
+	// The page says where the token comes from, and never shows it.
+	for _, want := range []string{"Where is the token?", "no username or password", "<code>--token</code>", "--ui-token", "SETURA_UI_TOKEN"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("token page lacks %q", want)
+		}
+	}
+	if strings.Contains(w.Body.String(), "s3cret") {
+		t.Error("token page shows the token")
+	}
 	w = get(t, h, "/?token=s3cret", remote)
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("token exchange: %d", w.Code)
