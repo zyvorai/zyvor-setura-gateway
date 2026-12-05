@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -213,7 +214,9 @@ func TestContractMonitorCountsAndPasses(t *testing.T) {
 			bad = append(bad, ln["path"].(string)+" "+c+" "+ln["contract_mode"].(string))
 		}
 	}
-	if strings.Join(bad, "|") != "/secret-admin unknown_endpoint monitor|/orders unknown_method monitor" {
+	// Records are queued after each response is written, so their order is not the request order.
+	slices.Sort(bad)
+	if strings.Join(bad, "|") != "/orders unknown_method monitor|/secret-admin unknown_endpoint monitor" {
 		t.Errorf("log fields: %v", bad)
 	}
 	var buf bytes.Buffer
