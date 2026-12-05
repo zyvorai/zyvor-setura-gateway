@@ -1,0 +1,43 @@
+name: Full suite - repeated race runs
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-race.yml", "ci/full-suite/race.sh"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  race:
+    name: ${{ matrix.os }} ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, name: plain-a, count: 30, flags: ""}
+          - {os: ubuntu-latest, name: plain-b, count: 30, flags: ""}
+          - {os: ubuntu-latest, name: shuffle, count: 25, flags: "-shuffle=on"}
+          - {os: ubuntu-latest, name: cpu-1-2-8, count: 8, flags: "-cpu=1,2,8"}
+          - {os: ubuntu-latest, name: loaded, count: 20, flags: "", load: true}
+          - {os: ubuntu-24.04-arm, name: arm64, count: 30, flags: ""}
+          - {os: macos-latest, name: plain, count: 20, flags: ""}
+          - {os: macos-latest, name: shuffle, count: 20, flags: "-shuffle=on"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Background CPU load (2 busy loops per CPU)
+        if: matrix.load
+        run: |
+          for i in $(seq 1 $(( $(nproc) * 2 ))); do (while :; do :; done) >/dev/null 2>&1 & done
+      - name: Repeated race runs
+        run: bash ci/full-suite/race.sh ${{ matrix.count }} ${{ matrix.flags }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: race-${{ matrix.os }}-${{ matrix.name }}
+          path: race.log

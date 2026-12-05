@@ -1,0 +1,44 @@
+name: Full suite - verify deploy-remote container mode on the fix branch
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-diag-compose.yml"]
+permissions:
+  contents: read
+jobs:
+  container-mode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fix/compose-admin-token
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: ssh to localhost
+        run: |
+          sudo systemctl start ssh
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          chmod go-w "$HOME"
+          ssh-keyscan 127.0.0.1 >> ~/.ssh/known_hosts 2>/dev/null
+          sudo loginctl enable-linger "$USER"; sleep 3
+      - name: systemd mode, then container mode, redeploy over an old .env, uninstall
+        run: |
+          t="$USER@127.0.0.1"
+          ./scripts/deploy-remote.sh "$t"
+          ./scripts/deploy-remote.sh "$t" --uninstall
+          ./scripts/deploy-remote.sh "$t" --container --port 28090
+          ./scripts/deploy-remote.sh "$t" --status --port 28090
+          stat -c '%a %n' ~/zyvor-setura-gateway/.env
+          cut -d= -f1 ~/zyvor-setura-gateway/.env
+          # an .env written by the old script has only the dashboard token
+          sed -i '/^SETURA_ADMIN_TOKEN=/d' ~/zyvor-setura-gateway/.env
+          ./scripts/deploy-remote.sh "$t" --container --port 28090
+          cut -d= -f1 ~/zyvor-setura-gateway/.env
+          ./scripts/deploy-remote.sh "$t" --restart --port 28090
+          sleep 3; curl -fs http://127.0.0.1:28092/ready
+          ./scripts/deploy-remote.sh "$t" --uninstall --port 28090

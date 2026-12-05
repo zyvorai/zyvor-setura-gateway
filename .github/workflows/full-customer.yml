@@ -1,0 +1,294 @@
+name: Full suite - install as a customer (published docs only, no checkout)
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-customer.yml"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  RAW: https://raw.githubusercontent.com/zyvorai/zyvor-setura-gateway/main
+  REL: https://github.com/zyvorai/zyvor-setura-gateway/releases/download
+  VER: 0.9.1
+jobs:
+  binary:
+    name: README quickstart ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    steps:
+      - name: README - install.sh
+        run: |
+          mkdir -p ~/cust && cd ~/cust
+          curl -fsSLO $RAW/install.sh
+          sh install.sh --dry-run
+          sh install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          ~/.local/bin/setura version --verbose
+          ~/.local/bin/setura version | grep -F "$VER"
+      - name: README - quickstart demo, explain, bench, stats
+        run: |
+          cd ~/cust
+          curl -fsSL --create-dirs -o examples/builtin-demo.json $RAW/examples/builtin-demo.json
+          setura gateway up examples/builtin-demo.json > gw.log 2>&1 &
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:19000/ready >/dev/null && break; sleep 1; done
+          cat gw.log
+          setura explain http://orders.mactra.test:8080/checkout --address 127.0.0.1
+          setura bench http://orders.mactra.test:8080/checkout --address 127.0.0.1 --requests 400 --concurrency 10
+          curl -fsS http://127.0.0.1:19000/stats | head -c 1500; echo
+          for p in ready live config status metrics shadow contract; do printf '%s %s\n' "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:19000/$p)" $p; done
+          setura lint --snapshot examples/builtin-demo.json
+          setura why GET http://orders.mactra.test:8080/checkout --config examples/builtin-demo.json
+          setura doctor gateway --config examples/builtin-demo.json || echo "doctor exit $?"
+          kill %1; wait %1 || true
+      - name: README - echo and probe
+        if: ${{ !cancelled() }}
+        run: |
+          setura echo --name hello --listen 127.0.0.1:9090 > echo.log 2>&1 &
+          sleep 1
+          setura explain http://localhost:9090/ --backend hello
+          kill %1
+      - name: README - go install @latest
+        if: ${{ !cancelled() }}
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: README - go install result
+        if: ${{ !cancelled() }}
+        run: |
+          GOBIN=$HOME/gobin go install github.com/zyvorai/zyvor-setura-gateway/cmd/setura@latest
+          $HOME/gobin/setura version
+          GOBIN=$HOME/gobinmain go install github.com/zyvorai/zyvor-setura-gateway/cmd/setura@main
+          $HOME/gobinmain/setura version
+      - name: README - docker run
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          docker run --rm ghcr.io/zyvorai/zyvor-setura-gateway:latest version
+          docker run --rm ghcr.io/zyvorai/zyvor-setura-gateway:$VER version
+      - uses: sigstore/cosign-installer@v4.1.4
+        if: ${{ !cancelled() }}
+      - name: docs/install.md - verify downloads, signature, provenance
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/verify && cd ~/verify
+          os=$(uname -s | tr A-Z a-z); arch=$(uname -m); case $arch in x86_64) arch=amd64;; *) arch=arm64;; esac
+          f=setura_${VER}_${os}_${arch}.tar.gz
+          for x in $f checksums.txt checksums.txt.sigstore.json; do curl -fsSLO $REL/v$VER/$x; done
+          if [ "$os" = linux ]; then sha256sum -c --ignore-missing checksums.txt; else shasum -a 256 -c --ignore-missing checksums.txt; fi
+          cosign verify-blob --bundle checksums.txt.sigstore.json \
+            --certificate-identity-regexp '^https://github\.com/zyvorai/zyvor-setura-gateway/\.github/workflows/release\.yml@refs/tags/v' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+          gh attestation verify $f --repo zyvorai/zyvor-setura-gateway
+          cosign verify ghcr.io/zyvorai/zyvor-setura-gateway:$VER \
+            --certificate-identity-regexp '^https://github\.com/zyvorai/zyvor-setura-gateway/\.github/workflows/image\.yml@refs/tags/v' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+      - name: docs/install.md - install.sh options (version, prefix, require-signature, uninstall, upgrade in place)
+        if: ${{ !cancelled() }}
+        run: |
+          cd ~/cust
+          sh install.sh --version 0.6.0 --prefix "$HOME/p"
+          $HOME/p/bin/setura version
+          sh install.sh --version 0.9.0 --prefix "$HOME/p" --require-signature
+          $HOME/p/bin/setura version | grep -F 0.9.0
+          sh install.sh --prefix "$HOME/p" --require-signature
+          $HOME/p/bin/setura version | grep -F "$VER"
+          sudo sh install.sh --prefix /usr/local && /usr/local/bin/setura version && sudo sh install.sh --uninstall --prefix /usr/local
+          sh install.sh --uninstall --prefix "$HOME/p"
+          test ! -e "$HOME/p/bin/setura"
+  packages:
+    name: release .deb / .rpm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: docs/install.md - dpkg
+        run: |
+          curl -fsSLO $REL/v$VER/setura_${VER}_amd64.deb
+          sudo dpkg -i setura_${VER}_amd64.deb
+          setura version; man -w setura; ls /usr/share/doc/setura/examples/systemd
+          sudo dpkg -r setura
+      - name: upgrade the .deb from the previous release
+        run: |
+          curl -fsSLO $REL/v0.9.0/setura_0.9.0_amd64.deb
+          sudo dpkg -i setura_0.9.0_amd64.deb && setura version
+          sudo dpkg -i setura_${VER}_amd64.deb && setura version | grep -F "$VER"
+          sudo dpkg -r setura
+      - name: docs/install.md - rpm -i in Fedora and Rocky, and rpm -U from the previous release
+        if: ${{ !cancelled() }}
+        run: |
+          curl -fsSLO $REL/v$VER/setura-${VER}-1.x86_64.rpm
+          curl -fsSLO $REL/v0.9.0/setura-0.9.0-1.x86_64.rpm
+          for img in fedora:latest rockylinux/rockylinux:9; do
+            echo "== $img"
+            docker run --rm -v "$PWD:/d:ro" -e VER $img bash -ec 'rpm -i /d/setura-0.9.0-1.x86_64.rpm; rpm -U /d/setura-$VER-1.x86_64.rpm; setura version; rpm -V setura; rpm -e setura'
+          done
+  kubernetes:
+    name: Kubernetes install from the docs (k3s ${{ matrix.k3s }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        k3s: [v1.35.6-k3s1, v1.37.2-k3s1]
+    steps:
+      - name: Disposable K3s
+        run: |
+          docker run --privileged --name k3s -d -p 127.0.0.1:6443:6443 rancher/k3s:${{ matrix.k3s }} server --disable=traefik
+          mkdir -p ~/.kube
+          for _ in $(seq 1 90); do
+            if docker cp k3s:/etc/rancher/k3s/k3s.yaml ~/.kube/config 2>/dev/null && [ -n "$(kubectl get nodes -o name 2>/dev/null)" ]; then break; fi
+            sleep 2
+          done
+          kubectl wait --for=condition=Ready node --all --timeout=180s
+          sleep 20
+          echo "Gateway API CRDs present on a fresh cluster:"; kubectl get crd | grep -c gateway.networking || true
+      - name: install the release binary and write the test app
+        run: |
+          curl -fsSLO $RAW/install.sh && sh install.sh --prefix "$HOME/p"
+          echo "$HOME/p/bin" >> "$GITHUB_PATH"
+          cat > ~/app.yaml <<'Y'
+          apiVersion: v1
+          kind: Namespace
+          metadata: {name: shop}
+          ---
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata: {name: orders, namespace: shop}
+          spec:
+            replicas: 2
+            selector: {matchLabels: {app: orders}}
+            template:
+              metadata: {labels: {app: orders}}
+              spec:
+                containers:
+                - name: echo
+                  image: ghcr.io/zyvorai/zyvor-setura-gateway:0.9.1
+                  args: ["echo", "--name", "orders", "--listen", "0.0.0.0:8080"]
+                  readinessProbe: {httpGet: {path: /, port: 8080}}
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata: {name: orders, namespace: shop}
+          spec:
+            selector: {app: orders}
+            ports: [{port: 80, targetPort: 8080}]
+          ---
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: Gateway
+          metadata: {name: gw, namespace: shop}
+          spec:
+            gatewayClassName: setura
+            listeners:
+            - {name: web, protocol: HTTP, port: 80}
+          ---
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata: {name: orders, namespace: shop}
+          spec:
+            parentRefs: [{name: gw}]
+            rules:
+            - backendRefs: [{name: orders, port: 80}]
+          Y
+          cat > ~/verify.sh <<'V'
+          set -e
+          kubectl -n setura-system rollout status deploy/setura-gateway --timeout=150s
+          kubectl wait gatewayclass/setura --for=condition=Accepted --timeout=60s
+          kubectl apply -f ~/app.yaml
+          kubectl -n shop rollout status deploy/orders --timeout=150s
+          kubectl -n shop wait gateway/gw --for=condition=Programmed --timeout=120s
+          kubectl -n setura-system port-forward svc/setura-gateway 18480:80 >/dev/null 2>&1 &
+          pf=$!; trap 'kill $pf' EXIT
+          for _ in $(seq 1 30); do curl -fs -o /dev/null http://127.0.0.1:18480/ && break; sleep 1; done
+          setura explain http://127.0.0.1:18480/ --backend orders
+          setura bench http://127.0.0.1:18480/ --requests 200 --concurrency 10
+          kubectl -n shop get httproute orders -o jsonpath='{.status.parents[0].conditions[*].type}={.status.parents[0].conditions[*].status}'; echo
+          setura inspect orders -n shop
+          setura lint -n shop
+          setura doctor -n shop
+          echo "--- controller log errors:"; kubectl -n setura-system logs deploy/setura-gateway | grep -i -E 'forbidden|error|denied' | head -20 || true
+          V
+          cat > ~/wipe.sh <<'V'
+          kubectl delete ns shop setura-system --ignore-not-found --timeout=180s
+          kubectl delete gatewayclass setura --ignore-not-found
+          kubectl delete clusterrole,clusterrolebinding setura-gateway --ignore-not-found
+          V
+      - name: "docs/install.md - helm install exactly as written, on a fresh cluster"
+        continue-on-error: true
+        id: bare
+        run: helm install setura oci://ghcr.io/zyvorai/charts/setura --version $VER --wait --timeout 3m
+      - name: record the result of the bare helm install
+        run: |
+          echo "bare helm install on a cluster without Gateway API CRDs: ${{ steps.bare.outcome }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          helm uninstall setura --wait 2>/dev/null || true
+          bash ~/wipe.sh
+      - name: CRDs, then helm install, then traffic
+        if: ${{ !cancelled() }}
+        run: |
+          kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml >/dev/null
+          kubectl wait --for=condition=Established crd/gateways.gateway.networking.k8s.io --timeout=60s
+          helm install setura oci://ghcr.io/zyvorai/charts/setura --version $VER --wait --timeout 3m
+          bash ~/verify.sh
+      - name: helm test of re-apply (upgrade with same values) and uninstall
+        if: ${{ !cancelled() }}
+        run: |
+          helm upgrade setura oci://ghcr.io/zyvorai/charts/setura --version $VER --wait --timeout 3m
+          helm uninstall setura --wait --timeout 3m
+          bash ~/wipe.sh
+      - name: README / builtin-gateway.md - setura gateway install | kubectl apply (release binary)
+        if: ${{ !cancelled() }}
+        run: |
+          setura gateway install --namespace setura-system | kubectl apply -f -
+          bash ~/verify.sh
+          bash ~/wipe.sh
+      - name: docs/install-options.md - "First install, step by step" with the release binary
+        if: ${{ !cancelled() }}
+        run: |
+          setura gateway install --crds | kubectl apply -f -
+          kubectl -n setura-system create secret generic setura-gateway-admin --from-literal=token="$(openssl rand -hex 24)" || echo "secret create exit $?"
+          bash ~/verify.sh
+          bash ~/wipe.sh
+      - name: docs/install-options.md - the long options example (release binary)
+        if: ${{ !cancelled() }}
+        run: |
+          setura gateway install --service-type NodePort --node-port HTTP=30080,HTTPS=30443,7443=30743 \
+            --listener-port 7443 --listener-port 18443 --external-traffic-policy Local --replicas 2 \
+            --arg --rate-limit=100 --arg --rate-key=ip \
+            --resources requests.cpu=100m,requests.memory=64Mi,limits.memory=256Mi | kubectl apply -f -
+          kubectl -n setura-system rollout status deploy/setura-gateway --timeout=150s
+          bash ~/wipe.sh
+      - name: docs/install-options.md - the same page against a binary built from main
+        if: ${{ !cancelled() }}
+        run: |
+          echo "main-built manifests with the default (released) image, documented as not working between releases:"
+          docker run --rm -v "$HOME/gomain:/out" -e GOBIN=/out golang:1.27 go install github.com/zyvorai/zyvor-setura-gateway/cmd/setura@main
+          $HOME/gomain/setura gateway install --crds | grep -E '^#|image:'
+          $HOME/gomain/setura gateway install --check || echo "check exit $?"
+      - name: README - the Envoy Gateway path with the release binary
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p ~/eg/examples && cd ~/eg
+          curl -fsSL -o examples/demo.yaml $RAW/examples/demo.yaml
+          curl -fsSL -o examples/checks.json $RAW/examples/checks.json
+          kubectl delete crd -l gateway.networking.k8s.io/none 2>/dev/null || true
+          kubectl get crd -o name | grep gateway.networking | xargs -r kubectl delete
+          helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.8.6 -n envoy-gateway-system --create-namespace --wait --timeout 5m
+          kubectl apply -f examples/demo.yaml
+          kubectl -n setura-demo rollout status deployment/orders --timeout=180s
+          kubectl -n setura-demo wait gateway/dev --for=condition=Programmed --timeout=180s
+          setura publish dev -n setura-demo --listener web > pub.log 2>&1 &
+          for _ in $(seq 1 60); do setura check examples/checks.json >/dev/null 2>&1 && break; sleep 1; done
+          cat pub.log
+          setura explain http://orders.mactra.test:8080/checkout --address 127.0.0.1 --backend orders-v1
+          setura check examples/checks.json
+          setura inspect orders -n setura-demo
+          kill %1
+      - name: state on failure
+        if: failure()
+        run: kubectl get gatewayclass,gateway,httproute,pods -A; kubectl -n setura-system logs deploy/setura-gateway --tail=60 || true
