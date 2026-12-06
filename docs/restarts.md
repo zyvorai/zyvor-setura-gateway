@@ -108,6 +108,9 @@ experimental`); the standard channel's schema rejects it.
 
 ## What can still fail
 
+This page is about replacing the gateway. Replacing the pods of a **backend** behind it can
+still fail some requests: see [connect retries](resilience.md#connect-retries-on-by-default).
+
 Graceful shutdown helps only a process that is asked to stop.
 
 * **A hard kill**: `SIGKILL`, an out-of-memory kill, `--grace-period=0 --force`, a

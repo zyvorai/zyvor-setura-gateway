@@ -91,6 +91,11 @@ know (`--shutdown-delay`, `/live` after 0.9.1), so the pod never becomes ready.
 Install the published chart, check out the release tag, or build and push your own
 image and set `image.repository` and `image.tag` (`gateway install --image`).
 
+**Published chart 0.9.1.** Its ClusterRole lacks access to `tcproutes`, `udproutes`,
+`listenersets` and `backendtlspolicies`, and `list`/`watch` on Secrets and ConfigMaps, so
+those routes and policies are not served after a Helm install of that version.
+`setura gateway install` is not affected. Fixed on `main`, not yet released.
+
 ## Docker
 
     docker run --rm ghcr.io/zyvorai/zyvor-setura-gateway:latest version

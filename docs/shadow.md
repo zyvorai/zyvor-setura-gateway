@@ -218,6 +218,14 @@ its side; a call that never half-closes is not mirrored. The mirrored response
 is never returned to the client and a slow or failing mirror only counts as
 `error`.
 
+**A gRPC mirror copy can be dropped without any trace.** It is sent only once the gateway
+has read the request to its end. A primary that answers first, for example with an
+immediate Trailers-Only error, may finish the call before that happens, and then no copy
+is sent and nothing counts it: not `error`, `skipped` or `dropped`. A mirror without
+`compare` also skips a request above 1 MiB without counting it. Do not read the shadow
+counters or the mirror backend's traffic as proof that every call was mirrored, and check
+the compared count against the traffic you expect.
+
 **TLS passthrough** (`TLSRoute`) cannot be compared, and this is inherent: the
 gateway forwards the encrypted bytes without terminating TLS, so there is no
 request or response to see on either side. It is not a missing feature.
