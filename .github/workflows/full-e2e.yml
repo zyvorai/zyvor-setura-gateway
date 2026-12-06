@@ -1,0 +1,174 @@
+name: Full suite - e2e, packaging, deploy and k3s scripts
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-e2e.yml", "ci/full-suite/k3s.sh"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  e2e:
+    name: make e2e ${{ matrix.os }} run ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        n: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: bash 4+ and OpenSSL 3 on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew list bash >/dev/null 2>&1 || brew install bash
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      - run: make e2e
+      - name: make test-ipv6
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: make test-ipv6
+  e2e-race-binary:
+    name: e2e with a race-detector binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go build -race -o bin/setura-race ./cmd/setura
+      - name: e2e (data race reports are collected from GORACE logs)
+        run: |
+          mkdir -p /tmp/race
+          rc=0; GORACE="log_path=/tmp/race/r halt_on_error=0" SETURA=bin/setura-race bash scripts/e2e-features.sh || rc=$?
+          n=$(cat /tmp/race/r.* 2>/dev/null | grep -c 'WARNING: DATA RACE' || true)
+          echo "data race reports: $n"
+          cat /tmp/race/r.* 2>/dev/null | head -300 || true
+          [ "$n" = 0 ] && exit $rc || exit 1
+  packaging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: make dist VERSION=0.9.99 && make package VERSION=0.9.99 && ls -l dist
+      - name: man page and compat table are up to date
+        if: ${{ !cancelled() }}
+        run: make man compat && git diff --exit-code -- man docs/envoy-gateway-compat.md
+      - name: release notes script, sbom, homebrew formula
+        if: ${{ !cancelled() }}
+        run: |
+          sh scripts/release-notes.sh 0.9.1 | head -5
+          make sbom && head -c 600 bin/sbom.json
+          scripts/update-homebrew.sh 0.9.99 && ruby -c packaging/homebrew/Formula/setura.rb
+      - name: install the .deb
+        if: ${{ !cancelled() }}
+        run: |
+          sudo dpkg -i dist/setura_0.9.99_amd64.deb
+          setura version
+          man -w setura
+          sudo mkdir -p /etc/setura && sudo cp examples/builtin-demo.json /etc/setura/gateway.json
+          sudo cp /usr/share/doc/setura/examples/systemd/system/setura-gateway.service /etc/systemd/system/
+          sudo systemctl daemon-reload && sudo systemctl enable --now setura-gateway
+          sleep 5
+          systemctl status setura-gateway --no-pager || true
+          curl -fsS http://127.0.0.1:19000/ready
+          systemctl is-active setura-gateway
+          sudo systemctl disable --now setura-gateway
+          sudo dpkg -r setura && ! command -v setura
+      - name: install the .rpm with real rpm (Fedora and Rocky containers)
+        if: ${{ !cancelled() }}
+        run: |
+          for img in fedora:latest rockylinux/rockylinux:9; do
+            echo "== $img"
+            docker run --rm -v "$PWD/dist:/d:ro" "$img" bash -ec 'rpm -i /d/setura-0.9.99-1.x86_64.rpm; setura version; rpm -V setura; rpm -ql setura | head; rpm -e setura; ! command -v setura'
+          done
+  deploy-remote:
+    name: deploy-remote.sh against the runner itself
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: ssh to localhost
+        run: |
+          sudo systemctl start ssh || (sudo apt-get update && sudo apt-get install -y openssh-server && sudo systemctl start ssh)
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          chmod go-w "$HOME"
+          ssh-keyscan 127.0.0.1 >> ~/.ssh/known_hosts 2>/dev/null
+          sudo loginctl enable-linger "$USER"; sleep 3
+          ssh -o BatchMode=yes "$USER@127.0.0.1" true
+      - name: systemd mode, status, restart, redeploy, uninstall
+        run: |
+          t="$USER@127.0.0.1"
+          ./scripts/deploy-remote.sh "$t"
+          ./scripts/deploy-remote.sh "$t" --status
+          ./scripts/deploy-remote.sh "$t" --restart
+          sleep 3
+          ./scripts/deploy-remote.sh "$t"
+          ./scripts/deploy-remote.sh "$t" --uninstall
+          ! curl -fs http://127.0.0.1:18092/ready
+      - name: container mode, status, uninstall
+        if: ${{ !cancelled() }}
+        run: |
+          t="$USER@127.0.0.1"
+          ./scripts/deploy-remote.sh "$t" --container --port 28090
+          ./scripts/deploy-remote.sh "$t" --status --port 28090
+          docker ps --format '{{.Names}} {{.Status}}'
+          ./scripts/deploy-remote.sh "$t" --uninstall --port 28090
+  k3s:
+    name: cluster scripts on k3s ${{ matrix.k3s }} / EG ${{ matrix.eg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {k3s: v1.35.6-k3s1, eg: v1.8.6}
+          - {k3s: v1.37.2-k3s1, eg: v1.8.6}
+          - {k3s: v1.37.2-k3s1, eg: v1.10.0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: make build
+      - run: bash ci/full-suite/k3s.sh ${{ matrix.k3s }}
+      - run: helm install eg oci://docker.io/envoyproxy/gateway-helm --version ${{ matrix.eg }} -n envoy-gateway-system --create-namespace --wait --timeout 5m
+      - run: |
+          docker build -t ghcr.io/zyvorai/zyvor-setura-gateway:latest -t ghcr.io/zyvorai/zyvor-setura-gateway:smoke .
+          docker save ghcr.io/zyvorai/zyvor-setura-gateway:latest ghcr.io/zyvorai/zyvor-setura-gateway:smoke | docker exec -i setura-k3s ctr -n k8s.io images import -
+      - run: scripts/cluster-smoke.sh bin/setura
+      - name: controller smoke, three times on the same cluster
+        run: |
+          for i in 1 2 3; do
+            SETURA_IMAGE=ghcr.io/zyvorai/zyvor-setura-gateway:smoke scripts/controller-smoke.sh bin/setura
+            kubectl wait --for=delete ns/setura-smoke ns/setura-system --timeout=180s || true
+          done
+      - name: in-cluster check CronJob
+        if: ${{ !cancelled() }}
+        run: |
+          kubectl apply -f examples/cluster-check.yaml
+          kubectl -n setura-demo create job setura-ci-check --from=cronjob/setura-internal-checks
+          kubectl -n setura-demo wait job/setura-ci-check --for=condition=complete --timeout=150s
+          kubectl -n setura-demo logs job/setura-ci-check
+      - name: state on failure
+        if: failure()
+        run: kubectl get gatewayclass,gateway,httproute,pods -A; kubectl get events -A --sort-by=.lastTimestamp | tail -30

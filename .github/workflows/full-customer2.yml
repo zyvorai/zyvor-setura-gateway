@@ -1,0 +1,86 @@
+name: Full suite - customer install follow-ups
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-customer2.yml"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  RAW: https://raw.githubusercontent.com/zyvorai/zyvor-setura-gateway/main
+  VER: 0.9.1
+jobs:
+  installer:
+    name: install.sh options ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: version, require-signature, upgrade in place, system prefix, uninstall
+        run: |
+          curl -fsSLO $RAW/install.sh
+          sh install.sh --version 0.9.0 --prefix "$HOME/p" --require-signature
+          $HOME/p/bin/setura version | grep -F 0.9.0
+          sh install.sh --prefix "$HOME/p" --require-signature
+          $HOME/p/bin/setura version | grep -F "$VER"
+          sudo sh install.sh --prefix /usr/local && /usr/local/bin/setura version && sudo sh install.sh --uninstall --prefix /usr/local
+          sh install.sh --uninstall --prefix "$HOME/p"
+          test ! -e "$HOME/p/bin/setura"
+      - name: docs/install.md example "--version 0.6.0" without cosign checks
+        run: |
+          sh install.sh --version 0.6.0 --prefix "$HOME/old" --no-signature-check
+          $HOME/old/bin/setura version
+  vanilla:
+    name: helm install from the docs on a vanilla cluster (kind, no Gateway API CRDs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: kind create cluster --wait 180s && kubectl get crd -o name
+      - name: docs/install.md - helm install exactly as written
+        run: helm install setura oci://ghcr.io/zyvorai/charts/setura --version $VER --wait --timeout 3m
+      - name: after installing the CRDs (docs/install-options.md command), install again
+        if: ${{ !cancelled() }}
+        run: |
+          helm uninstall setura 2>/dev/null || true
+          kubectl delete ns setura-system --ignore-not-found
+          kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml >/dev/null
+          kubectl wait --for=condition=Established crd/gatewayclasses.gateway.networking.k8s.io --timeout=60s
+          helm install setura oci://ghcr.io/zyvorai/charts/setura --version $VER --wait --timeout 3m
+          kubectl wait gatewayclass/setura --for=condition=Accepted --timeout=60s
+  envoy:
+    name: README Envoy Gateway path with the release binary (fresh k3s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Disposable K3s
+        run: |
+          docker run --privileged --name k3s -d -p 127.0.0.1:6443:6443 rancher/k3s:v1.35.6-k3s1 server --disable=traefik
+          mkdir -p ~/.kube
+          for _ in $(seq 1 90); do
+            if docker cp k3s:/etc/rancher/k3s/k3s.yaml ~/.kube/config 2>/dev/null && [ -n "$(kubectl get nodes -o name 2>/dev/null)" ]; then break; fi
+            sleep 2
+          done
+          kubectl wait --for=condition=Ready node --all --timeout=180s
+      - run: |
+          curl -fsSLO $RAW/install.sh && sh install.sh --prefix "$HOME/p"
+          export PATH="$HOME/p/bin:$PATH"
+          mkdir -p ~/eg/examples && cd ~/eg
+          curl -fsSL -o examples/demo.yaml $RAW/examples/demo.yaml
+          curl -fsSL -o examples/checks.json $RAW/examples/checks.json
+          helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.8.6 -n envoy-gateway-system --create-namespace --wait --timeout 5m
+          kubectl apply -f examples/demo.yaml
+          kubectl -n setura-demo rollout status deployment/orders --timeout=180s
+          kubectl -n setura-demo wait gateway/dev --for=condition=Programmed --timeout=180s
+          setura publish dev -n setura-demo --listener web > pub.log 2>&1 &
+          for _ in $(seq 1 60); do setura check examples/checks.json >/dev/null 2>&1 && break; sleep 1; done
+          cat pub.log
+          setura explain http://orders.mactra.test:8080/checkout --address 127.0.0.1 --backend orders-v1
+          setura check examples/checks.json
+          setura inspect orders -n setura-demo
+          kill %1

@@ -1,0 +1,32 @@
+name: Full suite - upgrade and rolling restarts under load
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-upgrade.yml", "ci/full-suite/upgrade.sh"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  upgrade:
+    name: 0.9.0 -> 0.9.1 -> main, replicas ${{ matrix.replicas }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        replicas: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: make build VERSION=main
+      - run: bash ci/full-suite/k3s.sh
+      - run: bash ci/full-suite/upgrade.sh ${{ matrix.replicas }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: upgrade-${{ matrix.replicas }}
+          path: upgrade-out

@@ -1,0 +1,60 @@
+name: Full suite - load and leak checks
+on:
+  push:
+    branches: [test/full-suite]
+    paths: [".github/workflows/full-load.yml", "ci/full-suite/leak.py"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  loadtest:
+    name: scripts/loadtest.sh variants
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: make build
+      - run: scripts/loadtest.sh --duration 60s --concurrency 64
+      - if: ${{ !cancelled() }}
+        run: scripts/loadtest.sh --duration 30s --concurrency 64 --body-bytes 65536
+      - if: ${{ !cancelled() }}
+        run: scripts/loadtest.sh --duration 30s --concurrency 256 --backends 8 --gateway-flags "--access-log /dev/null --rate-limit 1000000/s --compress"
+      - name: 10 minute soak with profiles
+        if: ${{ !cancelled() }}
+        run: scripts/loadtest.sh --duration 10m --concurrency 64 --out soak --profile
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: soak
+          path: soak
+  leak:
+    name: leak and reload churn (${{ matrix.build }} binary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [normal, race]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: |
+          if [ ${{ matrix.build }} = race ]; then go build -race -o bin/setura ./cmd/setura; else make build; fi
+      - run: GORACE="log_path=$PWD/race-log halt_on_error=0" python3 ci/full-suite/leak.py bin/setura leak-out
+      - name: data race reports
+        if: always()
+        run: |
+          n=$(cat race-log.* 2>/dev/null | grep -c 'WARNING: DATA RACE' || true); echo "data race reports: $n"
+          cat race-log.* 2>/dev/null | head -300 || true; [ "$n" = 0 ]
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: leak-${{ matrix.build }}
+          path: leak-out
