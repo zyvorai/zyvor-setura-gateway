@@ -33,6 +33,17 @@ down cleanly, with no `preStop` delay) was rolled, with about 31,000 `POST` requ
 them. The remaining ones were requests whose body was still being sent when the stopping
 pod closed the connection.
 
+**Connect retries do not make a backend rollout lossless, and the result depends on the
+cluster.** In a second run (a build of `main` on 2026-12-05, K3s v1.35.6 in a container on
+a GitHub-hosted runner, a two-replica `setura echo` backend without a `preStop` delay,
+`setura load` sending `GET` requests for 45 seconds at up to 400 a second), the backend was
+restarted six times behind one gateway replica and six times behind two. 11 of the 12
+rollouts had failed requests, between 53 and 70 of about 16,000: mostly 502 and 504
+answers, many after several seconds. The gateway's access log showed dial timeouts and
+refused connections to backend pod addresses. If a backend rollout must not fail requests,
+give the backend a `preStop` delay, measure on your own cluster, and let clients retry what
+is safe to retry. This run did not measure how much a `preStop` delay helps.
+
 ## Retries
 
 Set the Gateway API `retry` field on an HTTPRoute rule:
