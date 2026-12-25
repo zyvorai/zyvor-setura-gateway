@@ -10,6 +10,8 @@
 
 </div>
 
+<p align="center"><b>Accepted and Programmed is not the same as correct. Prove who answered.</b></p>
+
 ![Setura checks DNS, TCP, TLS, HTTP and backend identity in order and stops at the first failure.](assets/pipeline.png)
 
 A route can be **Accepted**, **Programmed**, and still send your users to the wrong application. Setura is one static Go binary for macOS and Linux with a Gateway API data plane of its own (no Envoy required) and a verifier that sends a real request down the client path of any gateway.
@@ -47,14 +49,54 @@ setura bench   http://orders.mactra.test:8080/checkout --address 127.0.0.1 --req
 <a id="change-it-without-guessing"></a>
 <a id="dependencies"></a>
 
-| Feature | What it does |
-|---|---|
-| **Built-in gateway** | HTTP and HTTPS listeners, weighted routing, matching, redirects, rewrites, TLS with SNI, hot reload, status. [Guide](docs/guide.md#a-gateway-of-its-own) |
-| **Client-side verifier** | `explain` shows which hop broke and who answered; `check` and `gate` turn it into CI and rollout gates. |
-| **Offline lint** | Static analysis of Gateway and route specs with stable rule IDs, as text, JSON or SARIF. [Rules](docs/lint-rules.md) |
-| **Change safely** | `why`, `replay`, `gateway rollout`, `shadow` and `migrate check`. [Guide](docs/guide.md#change-it-without-guessing) |
-| **Observe** | `watch` with Prometheus metrics, `split` for canary shares, `certs`, `top` and a read-only `ui`. |
-| **Honest exit codes** | `0` passed, `1` an observed failure, `2` a setup or usage error. |
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**Built-in gateway**
+
+HTTP and HTTPS listeners, weighted routing, matching, redirects, rewrites, TLS with SNI, hot reload, status. [Guide](docs/guide.md#a-gateway-of-its-own)
+
+</td>
+<td width="33%" valign="top">
+
+**Client-side verifier**
+
+`explain` shows which hop broke and who answered; `check` and `gate` turn it into CI and rollout gates.
+
+</td>
+<td width="33%" valign="top">
+
+**Offline lint**
+
+Static analysis of Gateway and route specs with stable rule IDs, as text, JSON or SARIF. [Rules](docs/lint-rules.md)
+
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+
+**Change safely**
+
+`why`, `replay`, `gateway rollout`, `shadow` and `migrate check`. [Guide](docs/guide.md#change-it-without-guessing)
+
+</td>
+<td width="33%" valign="top">
+
+**Observe**
+
+`watch` with Prometheus metrics, `split` for canary shares, `certs`, `top` and a read-only `ui`.
+
+</td>
+<td width="33%" valign="top">
+
+**Honest exit codes**
+
+`0` passed, `1` an observed failure, `2` a setup or usage error.
+
+</td>
+</tr>
+</table>
 
 ## Maturity
 
