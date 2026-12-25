@@ -11,7 +11,7 @@ These are the plans as published in the README; this page does not set prices.
 
 | Plan | Price | For |
 | --- | --- | --- |
-| Evaluate | 30-day trial on request from sales@zyvor.dev (a paid evaluation Order at no charge) | Trying it out |
+| Evaluate | 30-day trial on request from sales@zyvor.dev | Trying it out |
 | Production | USD 101 / cluster / year, INR 9,999 incl. 18% GST in India | Each cluster you gate, probe and lint in production |
 | Team | USD 505 / year for up to 10 clusters, INR 49,999 incl. 18% GST in India | Platform teams running several clusters |
 | Enterprise | Custom | More than 10 clusters, supported releases, an SLA and a named contact |
