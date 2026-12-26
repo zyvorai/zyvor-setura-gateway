@@ -52,6 +52,9 @@ type AuthPolicy struct {
 
 	annErr error
 	c      *compiledAuth
+	// reveal makes MarshalJSON keep the secrets. Only lintSnapshot sets it, on
+	// private copies whose encoding is linted and never leaves the process.
+	reveal bool
 }
 
 // MarshalJSON writes the policy with every secret replaced: key and password
@@ -60,6 +63,9 @@ type AuthPolicy struct {
 func (p *AuthPolicy) MarshalJSON() ([]byte, error) {
 	type plain AuthPolicy
 	cp := plain(*p)
+	if p.reveal {
+		return json.Marshal(cp)
+	}
 	if p.JWT != nil {
 		j := *p.JWT
 		if j.JWKSURI != "" {
