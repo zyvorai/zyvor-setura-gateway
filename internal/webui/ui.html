@@ -914,9 +914,15 @@ var Flow=(function(){
     $('flowbar').classList.toggle('hide',!connOn()||still());
   }
   function reset(){dots=[];clear($('pk'));$('flownote').textContent=''}
-  function routeOf(rec){return routes().filter(function(r){return r.kind+'/'+rec.route===r.id||r.id.slice(r.id.indexOf('/')+1)===rec.route})[0]}
+  /* records name objects ns/name; the state uses the bare name inside its own namespace */
+  function routeOf(rec){return routes().filter(function(r){return r.name===rec.route||r.namespace+'/'+r.name===rec.route})[0]}
   function backendKey(rec){return rec.backend?'B:'+rec.backend.replace(/:\d+$/,''):null}
-  function listenerKey(rec){var p=(rec.listener||'').split('/');return p.length>1?'L:'+p[p.length-2]+'#'+p[p.length-1]:null}
+  function listenerKey(rec){
+    var p=(rec.listener||'').split('/');if(p.length<2)return null;
+    var l=p[p.length-1],gw=p[p.length-2],full=p.slice(0,-1).join('/');
+    var g=(S.gateways||[]).filter(function(g){return g.name===full||(g.name===gw&&(p.length<3||g.namespace===p[0]))})[0];
+    return g?'L:'+g.name+'#'+l:null;
+  }
   function legs(rec){
     var map=$('mapbox');if(!map)return null;
     var r=rec.route?routeOf(rec):null,lk=listenerKey(rec),bk=backendKey(rec),out=[],end=null;
