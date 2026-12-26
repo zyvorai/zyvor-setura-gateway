@@ -113,6 +113,27 @@ h2{font-size:24px;letter-spacing:-.02em;margin:44px 0 4px;font-weight:600}
 .map path.hot{stroke:var(--accent);stroke-width:2.2}
 .map path.zero{stroke-dasharray:4 4}
 .map.has-hot path:not(.hot){opacity:.35}
+/* live packets: an overlay, so redrawing the map never drops packets in flight */
+.flowwrap{position:relative}
+.pk{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.pk circle{fill:var(--pc,var(--accent))}
+.pk circle.halo{opacity:.22}
+.pk circle[data-c="2"],.pk circle[data-c="1"]{--pc:var(--accent)}
+.pk circle[data-c="3"]{--pc:var(--ink-3)}
+.pk circle[data-c="4"]{--pc:var(--warn)}
+.pk circle[data-c="5"]{--pc:var(--bad)}
+.maphead{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin:0 0 14px;font-size:13px;color:var(--ink-2)}
+.maphead .k{display:inline-flex;align-items:center;gap:6px}
+.maphead .k i{width:9px;height:9px;border-radius:50%;background:var(--pc)}
+.maphead .grow{flex:1}
+.maphead .k[data-c="2"]{--pc:var(--accent)}.maphead .k[data-c="3"]{--pc:var(--ink-3)}.maphead .k[data-c="4"]{--pc:var(--warn)}.maphead .k[data-c="5"]{--pc:var(--bad)}
+.node.hit{animation:hit .6s ease-out}
+.node.hit-bad{animation:hitbad .9s ease-out}
+@keyframes hit{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 45%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+@keyframes hitbad{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--bad) 65%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+.node.failing{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--card-2))}
+.node.failing .rate{color:var(--bad)}
+.node .rate{display:block;font:600 12px var(--mono);font-style:normal;color:var(--accent);min-height:1.4em;font-variant-numeric:tabular-nums}
 .col{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0;list-style:none;margin:0;padding:0}
 .col-h{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin:0 0 14px;padding:0}
 .gw{font-size:13px;color:var(--ink-2);margin:6px 0 -2px;font-weight:500}
@@ -440,6 +461,7 @@ tr.invd>td{background:var(--card-2);padding:16px 22px 20px;white-space:normal;ma
     <p class="detail" id="detail">Reading the current configuration.</p>
     <div class="banner hide" id="err" role="alert"><div><b id="errt"></b><p id="errm"></p></div><button class="btn" id="retry" type="button">Try again</button></div>
     <div class="banner hide" id="reloadbad" role="alert"><div><b>The last reload was rejected</b><p id="reloadm">The previous configuration is still serving.</p></div></div>
+    <div class="banner hide" id="liveb"><div><b id="livebt" role="status">A backend is failing</b><p id="livebm"></p></div></div>
     <div class="banner hide" id="chaosb" role="alert"><div><b id="chaost">Fault injection is on</b><p id="chaosm"></p></div></div>
     <div class="stats" id="stats" aria-label="Overview"></div>
   </section>
@@ -464,7 +486,15 @@ tr.invd>td{background:var(--card-2);padding:16px 22px 20px;white-space:normal;ma
   <section id="mapsec" aria-labelledby="maph">
     <h2 id="maph">Route map</h2>
     <p class="sub" id="mapsub">Entry points on the left, routes in the middle, backends on the right. Select a route for details.</p>
-    <div id="map"><div class="skel tall" aria-hidden="true"></div></div>
+    <div class="maphead hide" id="flowbar">
+      <span class="k" data-c="2"><i aria-hidden="true"></i>2xx</span>
+      <span class="k" data-c="3"><i aria-hidden="true"></i>3xx</span>
+      <span class="k" data-c="4"><i aria-hidden="true"></i>4xx</span>
+      <span class="k" data-c="5"><i aria-hidden="true"></i>5xx</span>
+      <span id="flownote" role="status"></span><span class="grow"></span>
+      <button class="btn" id="flowbtn" type="button" aria-pressed="true">Packets on</button>
+    </div>
+    <div class="flowwrap"><div id="map"><div class="skel tall" aria-hidden="true"></div></div><svg class="pk" id="pk" aria-hidden="true"></svg></div>
   </section>
 
   <section id="connsec" class="hide" aria-labelledby="connh">
@@ -807,6 +837,7 @@ function renderMap(){
     lines.push({r:r.id,from:ids,to:Object.keys(bs).map(function(k){return {k:k,zero:bs[k]}})});
   });
   requestAnimationFrame(drawLines);
+  Flow.paint();Flow.rates();
   if(sel){var cur=map.querySelector('.route[data-id="'+cssq(sel)+'"]');if(cur)cur.setAttribute('aria-current','true')}
   if(focusId){var f=map.querySelector('.route[data-id="'+cssq(focusId)+'"]');if(f)f.focus();focusId=null}
 }
@@ -862,6 +893,144 @@ function hot(id){
   map.querySelectorAll('.node').forEach(function(n){n.classList.toggle('hot',!!keys[n.getAttribute('data-k')]);n.classList.toggle('dim',!!active&&!keys[n.getAttribute('data-k')])});
 }
 if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(drawLines)}).observe(document.body);
+
+/* ---------- live packets ----------
+   One dot per finished request, taken from the connection records, travelling
+   listener -> route -> backend. Offsets inside a batch come from the records'
+   own timestamps, so the browser's clock does not matter. */
+var Flow=(function(){
+  var KEY='setura-packets',MAX=80,dots=[],totals={},raf=0,on=true;
+  try{on=localStorage.getItem(KEY)!=='off'}catch(x){}
+  function still(){return reducedMotion()||document.documentElement.hasAttribute('data-still')}
+  function reducedMotion(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
+  function paint(){
+    var b=$('flowbtn');b.setAttribute('aria-pressed',String(on));b.textContent=on?'Packets on':'Packets off';
+    $('flowbar').classList.toggle('hide',!connOn()||still());
+  }
+  function reset(){dots=[];clear($('pk'));$('flownote').textContent=''}
+  function routeOf(rec){return routes().filter(function(r){return r.kind+'/'+rec.route===r.id||r.id.slice(r.id.indexOf('/')+1)===rec.route})[0]}
+  function backendKey(rec){return rec.backend?'B:'+rec.backend.replace(/:\d+$/,''):null}
+  function listenerKey(rec){var p=(rec.listener||'').split('/');return p.length>1?'L:'+p[p.length-2]+'#'+p[p.length-1]:null}
+  function legs(rec){
+    var map=$('mapbox');if(!map)return null;
+    var r=rec.route?routeOf(rec):null,lk=listenerKey(rec),bk=backendKey(rec),out=[],end=null;
+    function path(k){return r&&k?map.querySelector('path[data-r="'+cssq(r.id)+'"][data-k="'+cssq(k)+'"]'):null}
+    var a=path(lk),b=path(bk);
+    if(a)out.push(a);
+    if(b){out.push(b);end=bk}
+    if(!out.length){ /* matched nothing: stop at the listener */
+      var n=lk&&map.querySelector('.node[data-k="'+cssq(lk)+'"]');if(!n)return null;end=lk;
+    }
+    return {paths:out,end:end||(a?null:lk)};
+  }
+  function points(paths){
+    var pts=[],gap=0; /* the step from one path to the next crosses the route card */
+    paths.forEach(function(p){var len=p.getTotalLength(),n=Math.max(2,Math.ceil(len/8));if(pts.length)gap=pts.length;
+      for(var i=0;i<=n;i++){var q=p.getPointAtLength(len*i/n);pts.push([q.x,q.y])}});
+    var d=[0];for(var i=1;i<pts.length;i++)d.push(d[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    return {p:pts,d:d,len:d[d.length-1]||0,gap:gap};
+  }
+  function at(g,f){
+    var t=g.len*f,i=1;while(i<g.d.length-1&&g.d[i]<t)i++;
+    var a=g.p[i-1],b=g.p[i],w=g.d[i]-g.d[i-1],k=w?(t-g.d[i-1])/w:0;
+    return [a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,i===g.gap]; /* third: behind the card */
+  }
+  function hit(key,bad){
+    var map=$('mapbox');var n=map&&key&&map.querySelector('.node[data-k="'+cssq(key)+'"]');if(!n)return;
+    var c=bad?'hit-bad':'hit';n.classList.remove('hit','hit-bad');void n.offsetWidth;n.classList.add(c);
+  }
+  function add(rec,delay,dur,r){
+    var l=legs(rec);if(!l)return false;
+    var cls=String(rec.status||2).charAt(0);
+    var svg=$('mapbox').querySelector('svg');
+    if(svg&&getComputedStyle(svg).display==='none'){var to=backendKey(rec)||listenerKey(rec);setTimeout(function(){hit(to,cls==='5'||cls==='4')},delay);return true}
+    if(!l.paths.length){setTimeout(function(){hit(l.end,cls==='5'||cls==='4')},delay);return true}
+    var g=points(l.paths),layer=$('pk'),halo=sv('circle',{r:r*2,'class':'halo','data-c':cls}),dot=sv('circle',{r:r,'data-c':cls});
+    halo.style.display=dot.style.display='none';layer.appendChild(halo);layer.appendChild(dot);
+    dots.push({g:g,t0:performance.now()+delay,dur:dur,end:l.end,bad:cls==='5'||cls==='4',e:[halo,dot]});
+    if(!raf)raf=requestAnimationFrame(tick);
+    return true;
+  }
+  function tick(now){
+    dots=dots.filter(function(d){
+      var f=(now-d.t0)/d.dur;if(f<0)return true;
+      if(f>=1){d.e.forEach(function(e){e.remove()});hit(d.end,d.bad);return false}
+      var q=at(d.g,f<.5?2*f*f:1-Math.pow(-2*f+2,2)/2);
+      d.e.forEach(function(e){e.style.display=q[2]?'none':'';e.setAttribute('cx',q[0]);e.setAttribute('cy',q[1])});
+      return true;
+    });
+    raf=dots.length?requestAnimationFrame(tick):0;
+  }
+  function ingest(recs){
+    if(!on||still()||document.hidden||view!=='over'||!recs.length)return;
+    var ts=recs.map(function(r){return Date.parse(r.time)||0}),last=Math.max.apply(null,ts);
+    var batch=recs.filter(function(r,i){return last-ts[i]<1500});
+    var room=Math.max(0,MAX-dots.length),step=batch.length>room&&room?batch.length/room:1;
+    var first=Math.min.apply(null,batch.map(function(r){return Date.parse(r.time)||last}));
+    var drawn=0;
+    for(var i=0;i<batch.length&&drawn<room;i+=step){
+      var rec=batch[Math.floor(i)];
+      if(add(rec,Math.min(1000,(Date.parse(rec.time)||last)-first),900,3.5))drawn++;
+    }
+    $('flownote').textContent=step>1?'Busy: showing a sample':'';
+  }
+  /* count() records each backend's request and error totals from the state
+     document. The gateway's own counters lose nothing under load, unlike the
+     bounded connection records the packets are drawn from. */
+  function count(state){
+    var now=Date.now(),sum={};
+    (state.routes||[]).forEach(function(r){(r.rules||[]).forEach(function(u){(u.backends||[]).forEach(function(b){
+      if(b.requests!=null){var k='B:'+b.namespace+'/'+b.name;(sum[k]=sum[k]||{})[b.port]=[b.requests,b.errors||0]}
+    })})});
+    Object.keys(sum).forEach(function(k){
+      var v=0,e=0,h=totals[k]=totals[k]||[];
+      Object.keys(sum[k]).forEach(function(p){v+=sum[k][p][0];e+=sum[k][p][1]});
+      if(h.length&&v<h[h.length-1].v)h.length=0; /* the gateway restarted */
+      h.push({t:now,v:v,e:e});while(h.length>2&&now-h[0].t>10000)h.shift();
+    });
+  }
+  /* Per backend: requests per second, and whether it is failing now (half or
+     more of at least three requests in the last ten seconds were errors). The
+     page's health line reads configuration only, so live failures are called
+     out separately. */
+  function rates(){
+    var n={};Object.keys(totals).forEach(function(k){
+      var h=totals[k],a=h[0],z=h[h.length-1],dt=(z.t-a.t)/1000;
+      n[k]={rate:dt>0?(z.v-a.v)/dt:0,all:z.v-a.v,bad:z.e-a.e};
+    });
+    var failing=Object.keys(n).filter(function(k){return n[k].all>=3&&n[k].bad*2>=n[k].all}).sort();
+    $('liveb').classList.toggle('hide',!failing.length);
+    var msg=failing.map(function(k){return k.slice(2)+': '+n[k].bad+' of the last '+n[k].all+' requests failed with a server error'}).join('. ');
+    /* only rewrite on change, so the alert is not announced every second */
+    if($('livebm').getAttribute('data-f')!==failing.join()){$('livebm').setAttribute('data-f',failing.join());$('livebt').textContent=failing.length>1?failing.length+' backends are failing':'A backend is failing'}
+    $('livebm').textContent=msg;
+    /* a green "all healthy" above this banner would contradict it */
+    var sm=(S&&S.summary)||{};
+    if(sm.status==='ok'){
+      var st=failing.length?'attention':'ok',head=failing.length?'Requests are failing':sm.headline||'';
+      if($('headline').textContent!==head){$('status').setAttribute('data-st',st);$('headline').textContent=head;$('announce').textContent=head;
+        if(view==='over')document.title=head+' \u00b7 Setura'}
+      var det=failing.length?'The configuration passes its checks, but live traffic is getting server errors.':sm.detail||'Every route passes its checks.';
+      $('detail').textContent=det;$('detail').classList.remove('hide');
+    }
+    var map=$('mapbox');if(!map)return;
+    map.querySelectorAll('.node[data-k^="B:"]').forEach(function(el){
+      var k=el.getAttribute('data-k'),e=el.querySelector('.rate'),c=n[k]||{rate:0,all:0,bad:0};if(!e){e=h('i',{'class':'rate'});el.appendChild(e)}
+      var v=c.rate,bad=failing.indexOf(k)>=0;el.classList.toggle('failing',bad);
+      e.textContent=!connOn()?'':(v?(v<10?v.toFixed(1):Math.round(v))+' req/s':'idle')+(c.bad&&c.all?' \u00b7 '+pct(c.bad/c.all)+' errors':'');
+    });
+  }
+  function replay(rec){
+    var map=$('mapsec');map.scrollIntoView({behavior:still()?'auto':'smooth',block:'center'});
+    var r=rec.route&&routeOf(rec);if(r){hot(r.id);setTimeout(function(){hot(null)},3200)}
+    if(still()){return}
+    setTimeout(function(){add(rec,0,2600,6)},450);
+  }
+  $('flowbtn').addEventListener('click',function(){on=!on;try{if(on)localStorage.removeItem(KEY);else localStorage.setItem(KEY,'off')}catch(x){}if(!on)reset();paint()});
+  document.addEventListener('visibilitychange',function(){if(document.hidden)reset()});
+  setInterval(function(){if(!paused)rates()},1000);
+  return {ingest:ingest,count:count,paint:paint,rates:rates,replay:replay,reset:reset};
+})();
 
 /* ---------- sheet ---------- */
 function find(id){return routes().filter(function(r){return r.id===id})[0]}
@@ -932,11 +1101,12 @@ function loadConns(since){
 function mergeConns(recs,open,latest,cap,replace){
   if(cap)C.cap=cap;
   if(replace||latest<C.latest){C.rows=[];C.tr={};clear($('ctbody'))}
-  var have={},fresh=false;C.rows.forEach(function(r){have[r.id]=1});
-  recs.forEach(function(r){if(r&&r.id&&!have[r.id]){have[r.id]=1;C.rows.push(r);fresh=true;if(C.loaded&&!replace)r._new=true}});
+  var have={},fresh=false,arrived=[];C.rows.forEach(function(r){have[r.id]=1});
+  recs.forEach(function(r){if(r&&r.id&&!have[r.id]){have[r.id]=1;C.rows.push(r);fresh=true;if(C.loaded&&!replace){r._new=true;arrived.push(r)}}});
   if(fresh){C.rows.sort(function(a,b){return b.id-a.id});if(C.rows.length>C.cap)C.rows.length=C.cap}
   C.open=open||[];C.openAt=Date.now();C.latest=Math.max(C.latest,latest||0);
   renderConns();
+  Flow.ingest(arrived);
   if(!connDeep){connDeep=true;var cm=/^#conn=(\d+)$/.exec(location.hash);if(cm&&findConn('h'+cm[1]))openConn('h'+cm[1],null)}
   if(selConn&&selConn.charAt(0)==='o'){var o=findConn(selConn);if(o)renderConnSheet(o,true)}
 }
@@ -1118,7 +1288,8 @@ function renderConnSheet(r,keep){
   [r.protocol,r.tls_version,r.rate_limited?'Rate limited':null,r.retries?plural(r.retries,'retry','retries'):null].forEach(function(x){if(x)chips.appendChild(h('span',{class:'chip',text:x}))});
   clear(body);
   body.appendChild(h('div',{class:'sec'},h('p',{class:'plain',text:summaryOf(r)})));
-  body.appendChild(h('div',{class:'sec'},h('h3',{text:'Path of this connection'}),flowOf(r)));
+  body.appendChild(h('div',{class:'sec'},h('h3',{text:'Path of this connection'}),flowOf(r),
+    !isOpen&&r.listener?h('p',null,h('button',{type:'button',class:'btn',onclick:function(){closeSheet();Flow.replay(r)}},'Replay on map')):null));
   var enc=r.tls_version||r.tls_sni||r.tls_alpn||r.tls_cipher;
   var t=r.time?new Date(r.time):null;
   body.appendChild(csec('Who connected',kv([
@@ -1215,7 +1386,7 @@ function setLive(s){
   var t={live:'Live',poll:'Polling',paused:'Paused',off:'Offline'};
   $('live').setAttribute('data-s',s);$('livet').textContent=t[s]||s;
 }
-function onState(st){lastGood=Date.now();if(paused){queue.state=st;updQueued()}else apply(st)}
+function onState(st){lastGood=Date.now();Flow.count(st);if(paused){queue.state=st;updQueued()}else apply(st)}
 function onFeed(e){if(paused){queue.feed.push(e);updQueued()}else addFeed(e)}
 
 function connect(){

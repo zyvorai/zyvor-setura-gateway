@@ -26,6 +26,13 @@ Open the printed address (default `http://127.0.0.1:9090/`).
   between them. Select a route to open a side sheet with its matches, filters,
   backends and weights, and findings with the fix. Header filter values are
   never shown, only the header names.
+- **Live packets.** With the built-in gateway, each finished request is a dot
+  travelling from its listener through its route to the backend, coloured by
+  status class, and each backend shows its requests per second. A backend where
+  half or more of the recent requests answered 5xx turns red and is named at the
+  top of the page. **Packets on/off** is remembered in the browser; the animation
+  is off under `prefers-reduced-motion`, and samples when traffic is heavy. Any
+  finished connection has **Replay on map**.
 - **Traffic split.** Weighted backends as a proportional bar. When the gateway
   has counted requests, an observed bar and per-backend request counts sit
   below the declared one.

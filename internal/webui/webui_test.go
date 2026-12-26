@@ -383,3 +383,21 @@ func TestPageHasFaultInjectionBanner(t *testing.T) {
 		}
 	}
 }
+
+// The route map animates real requests; it has to be switchable off, respect
+// reduced motion and call out a backend that is failing right now.
+func TestPageHasLiveTrafficMap(t *testing.T) {
+	s := string(page)
+	for _, want := range []string{
+		`id="flowbtn" type="button" aria-pressed="true"`,
+		`id="pk" aria-hidden="true"`,
+		`id="liveb"`,
+		`(prefers-reduced-motion: reduce)`,
+		`Flow.ingest(arrived)`,
+		`'Replay on map'`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+}
