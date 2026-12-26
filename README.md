@@ -123,6 +123,6 @@ Source-available under the [Zyvor Production Licence v2.0](LICENSE) with the
 [Free Use Addendum](FREE-USE-ADDENDUM.md). Those files are the terms; this is a summary.
 Earlier releases keep the licence they shipped with.
 
-A 30-day trial key is available from sales@zyvor.dev.
+No key or Order is needed for the free 60-day evaluation or the 3-node free tier.
 
 Copyright © 2026 Zyvor AI Labs Private Limited · [zyvor.dev](https://zyvor.dev)
