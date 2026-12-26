@@ -238,10 +238,21 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 				for _, h := range asList(spec["hostnames"]) {
 					hostnames = append(hostnames, h)
 				}
+				// An object outside the snapshot's namespace is keyed "ns/name"
+				// (every object, on a cluster). Its refs default to that
+				// namespace, and the gateway counts under it.
+				objNS, objName := ns, name
+				if a, b, ok := strings.Cut(name, "/"); ok {
+					objNS, objName = a, b
+				}
 				var parents []any
 				for _, p := range asList(spec["parentRefs"]) {
 					pm := asMap(p)
-					parents = append(parents, obj{"gateway": pm["name"], "listener": pm["sectionName"]})
+					gw := pm["name"]
+					if pns := str(pm, "namespace", objNS); pns != ns {
+						gw = pns + "/" + asStr(pm["name"])
+					}
+					parents = append(parents, obj{"gateway": gw, "listener": pm["sectionName"]})
 				}
 				var rules []any
 				rt := obj{"id": id, "kind": kind, "name": name, "namespace": ns, "hostnames": hostnames, "parents": parents}
@@ -277,7 +288,7 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 						refs = append(refs, ref{bm, w})
 					}
 					for _, r := range refs {
-						bns := str(r.m, "namespace", ns)
+						bns := str(r.m, "namespace", objNS)
 						bkey := fmt.Sprintf("%s/%s:%d", bns, asStr(r.m["name"]), int(fnum(r.m["port"])))
 						backendSet[bns+"/"+asStr(r.m["name"])] = true
 						share := 0.0
@@ -294,7 +305,7 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 					rules = append(rules, obj{"index": i + 1, "matches": matches, "filters": filters, "backends": backends})
 				}
 				rt["rules"] = rules
-				if c, ok := routeStats[ns+"/"+name]; ok {
+				if c, ok := routeStats[objNS+"/"+objName]; ok {
 					rTotal, rErr = counters(c)
 					rt["traffic"] = obj{"requests": rTotal, "errors": rErr}
 				}
