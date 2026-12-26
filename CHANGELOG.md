@@ -105,7 +105,7 @@ A patch release from the first end-to-end test of 0.9.0 (33 checks with real bin
 - **`setura cors`.** Sends the preflight a browser would send and judges the answer against the Fetch standard: status, `Access-Control-Allow-Origin`, credentials, methods, headers, `Max-Age`, and a `Vary: Origin` warning.
 - **Lint rules `SET091` and `SET092`.** `SET091` reports an HTTPRoute rule `retry` block the gateway refuses (code outside 400-599, attempts outside 0-10, bad backoff, perTryTimeout or jitter); `SET092` warns when `attempts` is 0. `docs/oidc.md` now states that a discovery document without `code_challenge_methods_supported` is accepted.
 - **Lint rule `SET090`.** Reports HTTPRoute rules whose filters a conforming controller refuses (`IncompatibleFilters`): `URLRewrite` with `RequestRedirect`, a repeated core filter, a missing or foreign filter block, `ReplacePrefixMatch` beside an `Exact` or regular-expression match, a mismatched path modifier, a redirect scheme other than http or https, a redirect port out of range. See `docs/lint-rules.md`.
-- See `docs/probe-requests.md` and `docs/research.md`.
+- See `docs/probe-requests.md`.
 
 ### Dependency and tooling upgrades (checked 2026-11-23)
 

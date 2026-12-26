@@ -45,11 +45,11 @@ setura diff staging.json production.json
 setura check examples/checks.json --junit checks.xml
 ```
 
-Snapshots include Gateway and HTTPRoute specs only. Diff compares names and specs, ignoring status and metadata, and preserves order within arrays. The selected namespaces can differ. Reads of the two resource kinds happen sequentially. Diff reports exit 1 for a difference, check reports exit 1 for a failed assertion, and errors use exit 2. GitHub Actions and other CI systems can retain the JSON or ingest the JUnit file.
+Snapshots capture Gateway, route and ReferenceGrant specs. Diff compares names and specs, ignoring status and metadata, and preserves order within arrays. The selected namespaces can differ. Reads of the resource kinds happen sequentially. Diff reports exit 1 for a difference, check reports exit 1 for a failed assertion, and errors use exit 2. GitHub Actions and other CI systems can retain the JSON or ingest the JUnit file.
 
 ## In-cluster synthetic monitoring
 
-Build the included image with `docker build -t setura:0.3.0 .`. Import it into every eligible cluster node’s image store or push it to your registry and update the image reference in examples/cluster-check.yaml. The image is a probe runtime. Cluster-discovery workflows run on a host with kubectl.
+Build the included image with `docker build -t setura:local .`. Import it into every eligible cluster node’s image store or push it to your registry and update the image reference in examples/cluster-check.yaml. The image is a probe runtime. Cluster-discovery workflows run on a host with kubectl.
 
 Apply examples/demo.yaml and examples/cluster-check.yaml. The sample runs every five minutes and checks the demo Service directly from a pod. Supply a gateway URL in the ConfigMap to check ingress from that origin. Adjust the DNS suffix if the cluster domain differs from cluster.local. The pod uses no service account token. Network policy must permit DNS and the intended destination. The successful job log contains JSON evidence.
 

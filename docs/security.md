@@ -234,7 +234,8 @@ live in the TLS handshake).
 
 ## Limits
 
-HTTPRoute only for auth policies. Policies combine as "any credential"; there is no "all of".
-No JWT encryption, no ES384/RS384/PS256, no introspection endpoint, no OIDC login, no
+Auth policies apply to HTTPRoute and GRPCRoute; [OIDC login](oidc.md) is HTTPRoute only.
+Credentials combine as "any credential"; there is no "all of".
+No JWT encryption, no ES384/RS384/PS256, no introspection endpoint, no
 per-claim rate limits, no revocation lists. API key and password changes need a config reload.
 Rate limiting runs before authentication, so a failed attempt costs a token like any request.

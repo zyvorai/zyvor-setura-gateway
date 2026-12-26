@@ -74,8 +74,7 @@ What `scripts/sign-macos.sh` does, following the documented mini process:
 - Notarization: `xcrun notarytool submit FILE --keychain-profile Macora-Notary --wait`,
   then `xcrun stapler staple` and `spctl -a -t install`. The `Macora-Notary`
   profile already exists in the mini's login keychain. The App Store Connect
-  API key (`.p8`) stays in `~/Downloads` on the mini and is never copied or
-  read by the script. If the profile is ever lost, recreate it on the mini with
+  API key (`.p8`) is never copied or read by the script. If the profile is ever lost, recreate it on the mini with
   `xcrun notarytool store-credentials`.
 - It copies back only the finished packages to `dist/macos/` with a
   `checksums.txt`. Attach them by hand:
