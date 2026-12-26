@@ -14,8 +14,12 @@ import (
 // UIInput is what the dashboard builder receives from a running Server.
 type UIInput struct {
 	Snapshot []byte // route specs in setura.route-specs/v1 form, secrets excluded
-	Stats    any    // Stats.Snapshot()
-	Reload   any    // generation and last reload result
+	// LintSnapshot is Snapshot with the auth secrets left in: redacted hashes
+	// do not parse, so lint needs the real ones. It is only for linting and
+	// must never be served, stored or printed.
+	LintSnapshot []byte
+	Stats        any // Stats.Snapshot()
+	Reload       any // generation and last reload result
 	// Connections says whether the connections table is available:
 	// {"enabled":true,"capacity":N}. The rows themselves are served live at
 	// /api/connections and over the event stream, not in the state document.
@@ -87,6 +91,39 @@ func specSnapshot(c *Config) []byte {
 	return b
 }
 
+// lintSnapshot is specSnapshot with the auth secrets left in; see
+// UIInput.LintSnapshot. The live configuration is not modified.
+func lintSnapshot(c *Config) []byte {
+	reveal := func(p *AuthPolicy) *AuthPolicy {
+		if p == nil {
+			return nil
+		}
+		cp := *p
+		cp.reveal = true
+		return &cp
+	}
+	cc := *c
+	cc.Routes = make([]*Route, len(c.Routes))
+	for i, r := range c.Routes {
+		cp := *r
+		cp.Rules = append([]Rule(nil), r.Rules...)
+		for j := range cp.Rules {
+			cp.Rules[j].Auth = reveal(cp.Rules[j].Auth)
+		}
+		cc.Routes[i] = &cp
+	}
+	cc.GRPCRoutes = make([]*GRPCRoute, len(c.GRPCRoutes))
+	for i, r := range c.GRPCRoutes {
+		cp := *r
+		cp.Rules = append([]GRPCRule(nil), r.Rules...)
+		for j := range cp.Rules {
+			cp.Rules[j].Auth = reveal(cp.Rules[j].Auth)
+		}
+		cc.GRPCRoutes[i] = &cp
+	}
+	return specSnapshot(&cc)
+}
+
 // UIState returns the current dashboard state, or nil before the first
 // configuration is applied.
 func (s *Server) UIState() any {
@@ -94,7 +131,7 @@ func (s *Server) UIState() any {
 	if t == nil || UIStateBuilder == nil {
 		return nil
 	}
-	in := UIInput{Snapshot: specSnapshot(t.Cfg), Stats: s.stats.Snapshot()}
+	in := UIInput{Snapshot: specSnapshot(t.Cfg), LintSnapshot: lintSnapshot(t.Cfg), Stats: s.stats.Snapshot()}
 	if s.conns != nil {
 		in.Connections = map[string]any{"enabled": true, "capacity": s.conns.cap}
 	}

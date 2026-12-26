@@ -27,6 +27,10 @@ type UIInput struct {
 	// connections table; the rows are served separately and never enter the
 	// state document.
 	Connections any
+	// LintSnapshot, when set, is linted instead of the snapshot, which then only
+	// supplies what is drawn. The gateway passes its unredacted configuration
+	// here; nothing but lint findings may come from it.
+	LintSnapshot obj
 }
 
 // ruleHelp is the plain-language explanation shown for each lint rule.
@@ -204,7 +208,11 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 	backendSet := map[string]bool{}
 	listeners := 0
 	if snapshot != nil {
-		report, err := Lint(snapshot)
+		linted := snapshot
+		if in.LintSnapshot != nil {
+			linted = in.LintSnapshot
+		}
+		report, err := Lint(linted)
 		if err != nil {
 			return nil, err
 		}

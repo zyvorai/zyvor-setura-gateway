@@ -38,11 +38,16 @@ func init() {
 		return newChangesSource(path).attach()
 	}
 	builtin.UIStateBuilder = func(in builtin.UIInput) (any, error) {
-		var snap obj
+		var snap, lintSpecs obj
 		if err := json.Unmarshal(in.Snapshot, &snap); err != nil {
 			return nil, err
 		}
-		return BuildUIState(snap, UIInput{Mode: "gateway", Source: "built-in gateway", Stats: in.Stats, Reload: in.Reload, Connections: in.Connections})
+		if in.LintSnapshot != nil {
+			if err := json.Unmarshal(in.LintSnapshot, &lintSpecs); err != nil {
+				return nil, err
+			}
+		}
+		return BuildUIState(snap, UIInput{LintSnapshot: lintSpecs, Mode: "gateway", Source: "built-in gateway", Stats: in.Stats, Reload: in.Reload, Connections: in.Connections})
 	}
 }
 
