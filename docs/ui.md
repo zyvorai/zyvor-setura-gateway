@@ -32,7 +32,9 @@ Open the printed address (default `http://127.0.0.1:9090/`).
   half or more of the recent requests answered 5xx turns red and is named at the
   top of the page. **Packets on/off** is remembered in the browser; the animation
   is off under `prefers-reduced-motion`, and samples when traffic is heavy. Any
-  finished connection has **Replay on map**.
+  finished connection has **Replay on map**. On a narrow screen the
+  backends are listed under the routes and the destination pulses in place of a
+  travelling dot.
 - **Traffic split.** Weighted backends as a proportional bar. When the gateway
   has counted requests, an observed bar and per-backend request counts sit
   below the declared one.

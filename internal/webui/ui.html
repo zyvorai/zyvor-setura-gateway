@@ -379,6 +379,8 @@ dialog#pal[open]{animation:pop .22s var(--ease)}
 .spark svg{height:56px}
 @media (max-width:900px){
   .map{grid-template-columns:1fr;padding:18px}.map svg,.col.side{display:none}
+  /* backends stay, under the routes: they carry the live rates and failures */
+  .col.side:has(.node[data-k^="B:"]){display:flex;margin-top:18px}
   .grid2{grid-template-columns:1fr}
   .bar-in{padding:10px 16px;gap:8px}main{padding:0 16px 60px}.hero{padding:40px 0 24px}
   .pill,.live span{display:none}.search{width:auto;flex:1}.search kbd{display:none}
@@ -674,20 +676,24 @@ function haystack(r){
 /* ---------- render ---------- */
 function render(){
   var sm=S.summary||{}, st=sm.status||'unknown';
-  $('status').setAttribute('data-st',st);
-  $('headline').textContent=sm.headline||'';
-  $('detail').textContent=sm.detail||(st==='ok'?'Every route passes its checks.':'');
-  $('detail').classList.toggle('hide',!$('detail').textContent);
-  $('announce').textContent=sm.headline||'';
+  showStatus();
   $('searchbox').classList.toggle('hide',S.mode==='watch');
   var src=$('source');src.hidden=!S.source;src.textContent=(S.mode?cap(S.mode)+' \u00b7 ':'')+(S.source||'');
-  if(view==='over')document.title=(sm.headline?sm.headline+' \u00b7 ':'')+'Setura';
   renderError();renderStats(sm);renderAttention();renderHealth();renderShadow();renderMap();renderHistory();renderFoot();
   if(connOn()){if(!C.loaded&&!C.loading){C.loading=true;loadConns(0)}renderConns()}else renderConns();
   if(sel){var r=find(sel);if(r)renderSheet(r,true);else closeSheet()}
   else if(!deepDone){deepDone=true;var m=/^#route=(.+)$/.exec(location.hash);if(m){try{openRoute(decodeURIComponent(m[1]))}catch(x){}}}
 }
 var deepDone=false;
+function showStatus(){
+  var sm=S.summary||{},st=sm.status||'unknown',head=sm.headline||'',det=sm.detail||(st==='ok'?'Every route passes its checks.':'');
+  /* a green "all healthy" above the failing-backend banner would contradict it */
+  if(st==='ok'&&Flow.failing()){st='attention';head='Requests are failing';det='The configuration passes its checks, but live traffic is getting server errors.'}
+  $('status').setAttribute('data-st',st);
+  if($('headline').textContent!==head){$('headline').textContent=head;$('announce').textContent=head}
+  $('detail').textContent=det;$('detail').classList.toggle('hide',!det);
+  if(view==='over')document.title=(head?head+' \u00b7 ':'')+'Setura';
+}
 function setHash(id){try{history.replaceState(null,'',id?'#route='+encodeURIComponent(id):(view==='changes'?'#/changes':location.pathname+location.search))}catch(x){}}
 function cap(s){return s.charAt(0).toUpperCase()+s.slice(1)}
 function renderError(){
@@ -899,7 +905,7 @@ if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(dra
    listener -> route -> backend. Offsets inside a batch come from the records'
    own timestamps, so the browser's clock does not matter. */
 var Flow=(function(){
-  var KEY='setura-packets',MAX=80,dots=[],totals={},raf=0,on=true;
+  var KEY='setura-packets',MAX=80,dots=[],totals={},held={},down=0,raf=0,on=true;
   try{on=localStorage.getItem(KEY)!=='off'}catch(x){}
   function still(){return reducedMotion()||document.documentElement.hasAttribute('data-still')}
   function reducedMotion(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
@@ -998,21 +1004,22 @@ var Flow=(function(){
       var h=totals[k],a=h[0],z=h[h.length-1],dt=(z.t-a.t)/1000;
       n[k]={rate:dt>0?(z.v-a.v)/dt:0,all:z.v-a.v,bad:z.e-a.e};
     });
-    var failing=Object.keys(n).filter(function(k){return n[k].all>=3&&n[k].bad*2>=n[k].all}).sort();
+    /* light traffic drifts above and below three requests, so once a backend
+       is failing it stays so until successes dominate or 15s pass quietly */
+    var now=Date.now();Object.keys(n).forEach(function(k){
+      var c=n[k],mostlyBad=c.bad>0&&c.bad*2>=c.all;
+      if(mostlyBad&&c.all>=3)held[k]={t:now,bad:c.bad,all:c.all};
+      else if(mostlyBad&&held[k])held[k].t=now;
+      else if(c.all&&!mostlyBad)delete held[k];
+    });
+    var failing=Object.keys(held).filter(function(k){return now-held[k].t<15000}).sort();
+    down=failing.length;
     $('liveb').classList.toggle('hide',!failing.length);
-    var msg=failing.map(function(k){return k.slice(2)+': '+n[k].bad+' of the last '+n[k].all+' requests failed with a server error'}).join('. ');
+    var msg=failing.map(function(k){return k.slice(2)+': '+held[k].bad+' of the last '+held[k].all+' requests failed with a server error'}).join('. ');
     /* only rewrite on change, so the alert is not announced every second */
     if($('livebm').getAttribute('data-f')!==failing.join()){$('livebm').setAttribute('data-f',failing.join());$('livebt').textContent=failing.length>1?failing.length+' backends are failing':'A backend is failing'}
     $('livebm').textContent=msg;
-    /* a green "all healthy" above this banner would contradict it */
-    var sm=(S&&S.summary)||{};
-    if(sm.status==='ok'){
-      var st=failing.length?'attention':'ok',head=failing.length?'Requests are failing':sm.headline||'';
-      if($('headline').textContent!==head){$('status').setAttribute('data-st',st);$('headline').textContent=head;$('announce').textContent=head;
-        if(view==='over')document.title=head+' \u00b7 Setura'}
-      var det=failing.length?'The configuration passes its checks, but live traffic is getting server errors.':sm.detail||'Every route passes its checks.';
-      $('detail').textContent=det;$('detail').classList.remove('hide');
-    }
+    if(S)showStatus();
     var map=$('mapbox');if(!map)return;
     map.querySelectorAll('.node[data-k^="B:"]').forEach(function(el){
       var k=el.getAttribute('data-k'),e=el.querySelector('.rate'),c=n[k]||{rate:0,all:0,bad:0};if(!e){e=h('i',{'class':'rate'});el.appendChild(e)}
@@ -1029,7 +1036,7 @@ var Flow=(function(){
   $('flowbtn').addEventListener('click',function(){on=!on;try{if(on)localStorage.removeItem(KEY);else localStorage.setItem(KEY,'off')}catch(x){}if(!on)reset();paint()});
   document.addEventListener('visibilitychange',function(){if(document.hidden)reset()});
   setInterval(function(){if(!paused)rates()},1000);
-  return {ingest:ingest,count:count,paint:paint,rates:rates,replay:replay,reset:reset};
+  return {failing:function(){return down},ingest:ingest,count:count,paint:paint,rates:rates,replay:replay,reset:reset};
 })();
 
 /* ---------- sheet ---------- */
