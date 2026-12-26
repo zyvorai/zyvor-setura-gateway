@@ -899,7 +899,7 @@ if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(dra
    listener -> route -> backend. Offsets inside a batch come from the records'
    own timestamps, so the browser's clock does not matter. */
 var Flow=(function(){
-  var KEY='setura-packets',MAX=80,dots=[],recent=[],raf=0,on=true,skipped=0;
+  var KEY='setura-packets',MAX=80,dots=[],totals={},raf=0,on=true;
   try{on=localStorage.getItem(KEY)!=='off'}catch(x){}
   function still(){return reducedMotion()||document.documentElement.hasAttribute('data-still')}
   function reducedMotion(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
@@ -942,7 +942,9 @@ var Flow=(function(){
   function add(rec,delay,dur,r){
     var l=legs(rec);if(!l)return false;
     var cls=String(rec.status||2).charAt(0);
-    if(!l.paths.length){setTimeout(function(){hit(l.end,true)},delay);return true}
+    var svg=$('mapbox').querySelector('svg');
+    if(svg&&getComputedStyle(svg).display==='none'){var to=backendKey(rec)||listenerKey(rec);setTimeout(function(){hit(to,cls==='5'||cls==='4')},delay);return true}
+    if(!l.paths.length){setTimeout(function(){hit(l.end,cls==='5'||cls==='4')},delay);return true}
     var g=points(l.paths),layer=$('pk'),halo=sv('circle',{r:r*2,'class':'halo','data-c':cls}),dot=sv('circle',{r:r,'data-c':cls});
     halo.style.display=dot.style.display='none';layer.appendChild(halo);layer.appendChild(dot);
     dots.push({g:g,t0:performance.now()+delay,dur:dur,end:l.end,bad:cls==='5'||cls==='4',e:[halo,dot]});
@@ -960,9 +962,6 @@ var Flow=(function(){
     raf=dots.length?requestAnimationFrame(tick):0;
   }
   function ingest(recs){
-    var now=Date.now();
-    recs.forEach(function(r){if(r.backend)recent.push({k:backendKey(r),t:now,bad:r.status>=500})});
-    rates();
     if(!on||still()||document.hidden||view!=='over'||!recs.length)return;
     var ts=recs.map(function(r){return Date.parse(r.time)||0}),last=Math.max.apply(null,ts);
     var batch=recs.filter(function(r,i){return last-ts[i]<1500});
@@ -973,16 +972,32 @@ var Flow=(function(){
       var rec=batch[Math.floor(i)];
       if(add(rec,Math.min(1000,(Date.parse(rec.time)||last)-first),900,3.5))drawn++;
     }
-    skipped=batch.length-drawn;
     $('flownote').textContent=step>1?'Busy: showing a sample':'';
   }
-  /* Per backend: requests per second over the last five seconds, and whether
-     it is failing now (half or more of at least three requests in ten seconds
-     answered 5xx). The page's health line reads configuration only, so live
-     failures are called out separately. */
+  /* count() records each backend's request and error totals from the state
+     document. The gateway's own counters lose nothing under load, unlike the
+     bounded connection records the packets are drawn from. */
+  function count(state){
+    var now=Date.now(),sum={};
+    (state.routes||[]).forEach(function(r){(r.rules||[]).forEach(function(u){(u.backends||[]).forEach(function(b){
+      if(b.requests!=null){var k='B:'+b.namespace+'/'+b.name;(sum[k]=sum[k]||{})[b.port]=[b.requests,b.errors||0]}
+    })})});
+    Object.keys(sum).forEach(function(k){
+      var v=0,e=0,h=totals[k]=totals[k]||[];
+      Object.keys(sum[k]).forEach(function(p){v+=sum[k][p][0];e+=sum[k][p][1]});
+      if(h.length&&v<h[h.length-1].v)h.length=0; /* the gateway restarted */
+      h.push({t:now,v:v,e:e});while(h.length>2&&now-h[0].t>10000)h.shift();
+    });
+  }
+  /* Per backend: requests per second, and whether it is failing now (half or
+     more of at least three requests in the last ten seconds were errors). The
+     page's health line reads configuration only, so live failures are called
+     out separately. */
   function rates(){
-    var now=Date.now();recent=recent.filter(function(x){return now-x.t<10000});
-    var n={};recent.forEach(function(x){var v=n[x.k]=n[x.k]||{five:0,all:0,bad:0};v.all++;if(x.bad)v.bad++;if(now-x.t<5000)v.five++});
+    var n={};Object.keys(totals).forEach(function(k){
+      var h=totals[k],a=h[0],z=h[h.length-1],dt=(z.t-a.t)/1000;
+      n[k]={rate:dt>0?(z.v-a.v)/dt:0,all:z.v-a.v,bad:z.e-a.e};
+    });
     var failing=Object.keys(n).filter(function(k){return n[k].all>=3&&n[k].bad*2>=n[k].all}).sort();
     $('liveb').classList.toggle('hide',!failing.length);
     var msg=failing.map(function(k){return k.slice(2)+': '+n[k].bad+' of the last '+n[k].all+' requests failed with a server error'}).join('. ');
@@ -1000,9 +1015,9 @@ var Flow=(function(){
     }
     var map=$('mapbox');if(!map)return;
     map.querySelectorAll('.node[data-k^="B:"]').forEach(function(el){
-      var k=el.getAttribute('data-k'),e=el.querySelector('.rate'),c=n[k];if(!e){e=h('i',{'class':'rate'});el.appendChild(e)}
-      var v=c?c.five/5:0,bad=failing.indexOf(k)>=0;el.classList.toggle('failing',bad);
-      e.textContent=!connOn()?'':(v?(v<10?v.toFixed(1):Math.round(v))+' req/s':'idle')+(c&&c.bad?' \u00b7 '+pct(c.bad/c.all)+' errors':'');
+      var k=el.getAttribute('data-k'),e=el.querySelector('.rate'),c=n[k]||{rate:0,all:0,bad:0};if(!e){e=h('i',{'class':'rate'});el.appendChild(e)}
+      var v=c.rate,bad=failing.indexOf(k)>=0;el.classList.toggle('failing',bad);
+      e.textContent=!connOn()?'':(v?(v<10?v.toFixed(1):Math.round(v))+' req/s':'idle')+(c.bad&&c.all?' \u00b7 '+pct(c.bad/c.all)+' errors':'');
     });
   }
   function replay(rec){
@@ -1014,7 +1029,7 @@ var Flow=(function(){
   $('flowbtn').addEventListener('click',function(){on=!on;try{if(on)localStorage.removeItem(KEY);else localStorage.setItem(KEY,'off')}catch(x){}if(!on)reset();paint()});
   document.addEventListener('visibilitychange',function(){if(document.hidden)reset()});
   setInterval(function(){if(!paused)rates()},1000);
-  return {ingest:ingest,paint:paint,rates:rates,replay:replay,reset:reset};
+  return {ingest:ingest,count:count,paint:paint,rates:rates,replay:replay,reset:reset};
 })();
 
 /* ---------- sheet ---------- */
@@ -1371,7 +1386,7 @@ function setLive(s){
   var t={live:'Live',poll:'Polling',paused:'Paused',off:'Offline'};
   $('live').setAttribute('data-s',s);$('livet').textContent=t[s]||s;
 }
-function onState(st){lastGood=Date.now();if(paused){queue.state=st;updQueued()}else apply(st)}
+function onState(st){lastGood=Date.now();Flow.count(st);if(paused){queue.state=st;updQueued()}else apply(st)}
 function onFeed(e){if(paused){queue.feed.push(e);updQueued()}else addFeed(e)}
 
 function connect(){
