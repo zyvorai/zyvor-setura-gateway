@@ -237,7 +237,7 @@ admin <span class="dim">http://127.0.0.1:19000</span>
       <div class="card reveal"><span class="tag">Map</span><h3>See the dependencies</h3><p><code>map</code> renders an interactive route graph. <code>impact</code> lists every route that depends on a Service, ignoring zero-weight paths.</p></div>
       <div class="card reveal"><span class="tag">Explain</span><h3>Local AI, if you want it</h3><p><code>ai</code> turns saved evidence into cited findings and can ask a local model. Redact hostnames and IPs first, and suggestions pass a read-only allowlist.</p></div>
       <div class="card reveal"><span class="tag">Inspect</span><h3>Read the real status</h3><p><code>inspect</code>, <code>listeners</code> and <code>doctor</code> show per-parent conditions with observed generation, endpoint readiness and the RBAC you are missing.</p></div>
-      <div class="card reveal"><span class="tag">Diff</span><h3>Know what changed</h3><p><code>snapshot</code> and <code>diff</code> capture Gateway and HTTPRoute specs and exit 1 when they differ.</p></div>
+      <div class="card reveal"><span class="tag">Diff</span><h3>Know what changed</h3><p><code>snapshot</code> and <code>diff</code> capture Gateway, route and ReferenceGrant specs and exit 1 when they differ.</p></div>
       <div class="card reveal"><span class="tag">Watch</span><h3>Alert on change, not noise</h3><p><code>watch</code> re-probes on an interval and prints only state changes. Serve Prometheus <code>/metrics</code> and keep a JSON-lines history.</p></div>
       <div class="card reveal"><span class="tag">Secure</span><h3>mTLS and certificates</h3><p>Probe with client certificates, see cipher suite and expiry in the TLS stage, and run <code>certs</code> to verify a chain. No skip-verify flag, on purpose.</p></div>
       <div class="card reveal"><span class="tag">Protocols</span><h3>HTTP/2, gRPC and latency</h3><p><code>--http2</code>, <code>grpc-health</code> and <code>bench</code> with p50, p90 and p99 and budgets that fail the run.</p></div>
@@ -246,7 +246,7 @@ admin <span class="dim">http://127.0.0.1:19000</span>
       <div class="card reveal"><span class="tag">Rollout</span><h3>Roll back by itself</h3><p><code>gateway rollout</code> lints, swaps the config atomically, probes, and restores the previous config on a failed check, a rejected reload or Ctrl-C.</p></div>
       <div class="card reveal"><span class="tag">Shadow</span><h3>A mirror that compares</h3><p>Send a slice of traffic to the new backend and diff status, headers, body and latency, without the client ever seeing the copy.</p></div>
       <div class="card reveal"><span class="tag">Migrate</span><h3>Leave Ingress safely</h3><p><code>migrate check</code> compares Ingress rules with their converted routes, flags nginx annotations with no equivalent, and names the missing ReferenceGrant.</p></div>
-      <div class="card reveal"><span class="tag">Dashboard</span><h3>A calm live view</h3><p><code>setura ui</code> shows the route map, traffic split and findings with fixes. Read-only, loopback by default, one embedded page.</p></div>
+      <div class="card reveal"><span class="tag">Dashboard</span><h3>A calm live view</h3><p><code>setura ui</code> shows the route map, traffic split and findings with fixes, with live traffic on the map beside the built-in gateway. Read-only, loopback by default, one embedded page.</p></div>
       <div class="card reveal"><span class="tag">Ship</span><h3>One static binary</h3><p>Written in Go with no runtime dependencies. macOS and Linux, arm64 and amd64, a checksum-verified installer, a Homebrew formula and a distroless container image.</p></div>
     </div>
   </div>
@@ -256,7 +256,7 @@ admin <span class="dim">http://127.0.0.1:19000</span>
   <div class="wrap">
     <p class="kicker">Lint</p>
     <h2>Mistakes, with receipts.</h2>
-    <p class="sub">Fourteen rules, each with a stable ID you can reference from CI, across HTTPRoute, GRPCRoute, TLSRoute and ReferenceGrant. Lint reads declared specs only, so it works on a laptop with no cluster.</p>
+    <p class="sub">Rules with stable IDs you can reference from CI, covering Gateways, routes, ReferenceGrants and the gateway's own policy blocks. Lint reads declared specs only, so it works on a laptop with no cluster.</p>
     <div class="split reveal">
       <div>
         <h3>Fail the build on a blackholed route.</h3>
@@ -336,10 +336,10 @@ admin <span class="dim">http://127.0.0.1:19000</span>
     <div class="faq">
       <details><summary>Is it open source?</summary><p>The full source is public, under the Zyvor Production Licence v2.0. That is source-available rather than OSI open source: Under the Free Use Addendum, evaluation is free for 60 days on any number of nodes (no production use), and use on up to 3 nodes for your own internal operations, production included, is free; beyond that a paid Order is needed.</p></details>
       <details><summary>What counts as production?</summary><p>Using Setura to support live business operations, customers or revenue-generating services. The licence text is the authority; ask <a href="mailto:sales@zyvor.dev">sales@zyvor.dev</a> if you are unsure.</p></details>
-      <details><summary>Do I need Envoy?</summary><p>No. <span class="inline">setura gateway</span> is a Gateway API data plane built into the binary. It does not yet cover everything Envoy does (no GRPCRoute, retries or rate limiting), so if you need those today, run Envoy Gateway and let Setura verify it.</p></details>
+      <details><summary>Do I need Envoy?</summary><p>No. <span class="inline">setura gateway</span> is a Gateway API data plane built into the binary. It does not cover everything Envoy does (no HTTP/3 or ExtensionRef filters), and it has not passed the upstream Gateway API conformance suite. If you need what it lacks, run Envoy Gateway and let Setura verify it.</p></details>
       <details><summary>Does it change my cluster?</summary><p>Not unless you ask. Every command reads through your existing kubectl credentials. <span class="inline">publish</span> runs a foreground <span class="inline">kubectl port-forward</span> and stops when you press Ctrl-C.</p></details>
       <details><summary>How is it different from gwctl or egctl?</summary><p>Those tools inspect and translate cluster resources. Setura is complementary: it sends a real request through the listener and checks what answered, then lints the specs offline. Use them together.</p></details>
-      <details><summary>Where does the AI run?</summary><p>Only against a local Ollama model on 127.0.0.1, and only if you pass <span class="inline">--model</span>. Without it, Setura just summarizes the evidence.</p></details>
+      <details><summary>Where does the AI run?</summary><p>Against a local Ollama or OpenAI-compatible server on a loopback or private address, unless you pass <span class="inline">--allow-remote</span>, and only if you pass <span class="inline">--model</span>. Without it, Setura just summarizes the evidence.</p></details>
     </div>
   </div>
 </section>

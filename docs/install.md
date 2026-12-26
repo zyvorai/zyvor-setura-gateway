@@ -142,13 +142,13 @@ and the image carries a BuildKit SBOM attestation.
 
 ## Deploy the demo stack to a lab host
 
-`scripts/deploy-remote.sh` deploys the built-in gateway, two identity backends and the dashboard the same way our other lab hosts are deployed: a static host binary run by `systemd --user` units (lingering, `Restart=always`), a health check, and a summary.
+`scripts/deploy-remote.sh` deploys the built-in gateway, two identity backends and the dashboard as a static host binary run by `systemd --user` units (lingering, `Restart=always`), a health check, and a summary.
 
 ```sh
-./scripts/deploy-remote.sh sus@80.79.5.173           # or: HOST USER
-./scripts/deploy-remote.sh sus@80.79.5.173 --public  # also bind the gateway on all interfaces and open its port
-./scripts/deploy-remote.sh sus@80.79.5.173 --status | --logs | --restart | --uninstall
-./scripts/deploy-remote.sh sus@80.79.5.173 --container   # docker compose instead of systemd
+./scripts/deploy-remote.sh user@host           # or: HOST USER; always pass the host
+./scripts/deploy-remote.sh user@host --public  # also bind the gateway on all interfaces and open its port
+./scripts/deploy-remote.sh user@host --status | --logs | --restart | --uninstall
+./scripts/deploy-remote.sh user@host --container   # docker compose instead of systemd
 ```
 
 - It cross-builds a static `linux/amd64` binary, uploads it, verifies the SHA-256 on the host, keeps the previous binary as `bin/setura.prev`, and swaps the config atomically (the gateway hot-reloads it).

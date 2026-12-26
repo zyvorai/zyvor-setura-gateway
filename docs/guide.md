@@ -117,7 +117,7 @@ Envoy Gateway is needed only for `publish` and the walkthrough below; its instal
 | `cors URL --origin ORIGIN` | Sends the CORS preflight a browser would send and judges the answer against the Fetch rules (origin, methods, headers, credentials, max-age, Vary); `--expect-refused` asserts a hostile origin is refused. [Details](probe-requests.md) |
 | `grpc-health HOST:PORT` | Calls `grpc.health.v1.Health/Check` over TLS and HTTP/2. |
 | `certs HOST:PORT...` | Prints and verifies the presented certificate chain, and fails when it is invalid or near expiry. Several targets or `--file` give a table sorted by soonest expiry; `--domain-expiry` adds each domain's registration expiry (RDAP). [Details](assertions.md) |
-| `ui` | A read-only live dashboard: route map, traffic split, findings with fixes, live feed. Also `--ui ADDR` on `gateway run` and `watch`. Loopback by default. |
+| `ui` | A read-only live dashboard: route map (with live traffic on the built-in gateway), traffic split, findings with fixes, live feed. Also `--ui ADDR` on `gateway run` and `watch`. Loopback by default. |
 | `why METHOD URL` | Explains a routing decision: every candidate, why it won or lost, filters, backend odds and the upstream request. |
 | `replay --log F --before A --after B` | Replays an access log through two configs and reports the routing impact. |
 | `gateway rollout\|history\|rollback` | Guarded config rollout with automatic rollback, and the backups it keeps. |
@@ -205,7 +205,7 @@ setura lint --snapshot snapshot.json --format github              # workflow ann
 | `SET090` | error | HTTPRoute rule filters the Gateway API rejects: `URLRewrite` with `RequestRedirect`, a repeated core filter, a filter without its block, `ReplacePrefixMatch` next to a non-prefix match, a bad redirect scheme or port |
 | `SET040` to `SET047` | error or warning | AI route problems: invalid block, budget without identity, client-chosen identity, key over plain http, no auth, shared cache on an authenticated route, cost budget without prices, ignored backendRefs |
 
-`lint` exits `1` on errors, and on warnings too with `--strict`. It reads declared specs only, so it cannot see controller status or runtime behavior. List the rules any time with `setura lint --rules`; details are in [docs/lint-rules.md](lint-rules.md).
+`lint` exits `1` on errors, and on warnings too with `--strict`. It reads declared specs only, so it cannot see controller status or runtime behavior. The table above is a selection. List every rule with `setura lint --rules`; details are in [docs/lint-rules.md](lint-rules.md).
 
 **Adopt it on an existing cluster** without fixing everything first: `--write-baseline base.json` records today's findings, then `--baseline base.json` reports only new ones. Tune with `--disable SET004,SET009` and `--severity-override SET004=error`.
 
@@ -270,7 +270,7 @@ setura chaos run --plan gameday.json                                            
 | Can I ship it safely? | [`gateway rollout`](rollout.md) | Lint, back up, atomic swap, wait for the gateway to confirm, probe, optional progressive weights, automatic rollback on a failed check, a rejected reload or Ctrl-C. Plus `history` and `rollback`. |
 | Does the new version answer the same? | [`shadow`](shadow.md) | A mirror that compares status, headers, body (JSON-aware, ignorable paths) and latency without ever touching the client response. |
 | Will my Ingress migration behave the same? | [`migrate check`](migrate.md) | Ingress rules against converted Gateway API routes, offline or live, with nginx annotation hints, named ports, ReferenceGrants and IngressClass. |
-| What is happening right now? | [`ui`](ui.md), [`connections`](connections.md) | A read-only live dashboard with a route map, traffic split, findings with fixes, and who connected to what. Loopback by default. |
+| What is happening right now? | [`ui`](ui.md), [`connections`](connections.md) | A read-only live dashboard with a route map that shows requests as they finish (built-in gateway), traffic split, findings with fixes, and who connected to what. Loopback by default. |
 | Which real traffic would this pull request move? | [`pr-check`](pr-check.md) | Recorded traffic run through the base and head config: percent rerouted, per-route share, new 404s, a Markdown comment for the PR and a CI exit code. |
 | Which APIs do we serve that nobody documented? | [`contract`](contract.md) | Endpoints learned from traffic, diffed against an OpenAPI spec: shadow, zombie and drifting APIs, auth gaps; optional enforcement. |
 | Does it survive failure, safely? | [`chaos`](chaos.md) | Faults with a mandatory expiry, a blast-radius cap, a kill switch and a guard that aborts when the SLO burns. |

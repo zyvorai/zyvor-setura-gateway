@@ -285,8 +285,8 @@ without touching what the client sees: see [shadow.md](shadow.md), the
 * ListenerSet listeners follow the Gateway's rules for conflicts (the Gateway's own listeners
   win, then older sets). BackendTLSPolicy is not applied to TLSRoute Terminate listeners.
 * Traffic security is per HTTPRoute rule and opt-in: JWT, API key, basic auth, client address
-  lists and client certificates (see [security](security.md)). GRPCRoutes get the
-  client-certificate headers but no auth policy; there is no OIDC login flow, no JWT
+  lists and client certificates (see [security](security.md)). GRPCRoutes take the
+  same auth block, except [OIDC login](oidc.md), which is HTTPRoute only; there is no JWT
   encryption (JWE), no token introspection and no revocation list beyond OCSP stapling.
   The admin endpoint is unauthenticated on loopback, and needs `--admin-token` to bind
   anywhere else. Rate limits are per replica by default:

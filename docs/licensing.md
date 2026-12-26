@@ -7,7 +7,7 @@ down by licence state. A key is the receipt for a paid Order, and
 
 ## Plans
 
-These are the plans as published in the README; this page does not set prices.
+These are the plans as published at <https://zyvor.dev/pricing>; this page does not set prices.
 
 | Plan | Price | For |
 | --- | --- | --- |

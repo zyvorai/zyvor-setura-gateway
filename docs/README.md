@@ -64,4 +64,3 @@
 
 - [Route map and AI](map-ai.md)
 - [AI](ai.md): local models, redaction and suggestions.
-- [Research notes](research.md)

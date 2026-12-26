@@ -85,7 +85,7 @@ Static analysis of Gateway and route specs with stable rule IDs, as text, JSON o
 
 **Observe**
 
-`watch` with Prometheus metrics, `split` for canary shares, `certs`, `top` and a read-only `ui`.
+`watch` with Prometheus metrics, `split` for canary shares, `certs`, `top`, and a read-only `ui` whose route map shows live traffic on the built-in gateway. [Dashboard](docs/ui.md)
 
 </td>
 <td width="33%" valign="top">
@@ -107,7 +107,7 @@ Not implemented: HTTP/3 and ExtensionRef filters. The gateway has not passed the
 | Topic | Pages |
 |---|---|
 | Start | [Guide](docs/guide.md) · [Dependencies](docs/guide.md#dependencies) · [Install](docs/install.md) · [All docs](docs/README.md) |
-| Operate | [Operators](docs/operators.md) · [Runbooks](docs/runbooks.md) · [Restarts](docs/restarts.md) |
+| Operate | [Operators](docs/operators.md) · [Runbooks](docs/runbooks.md) · [Restarts](docs/restarts.md) · [Dashboard](docs/ui.md) |
 | Reference | [Built-in gateway](docs/builtin-gateway.md) · [Commands](docs/guide.md#commands) · [Telecom](docs/telecom.md) |
 | Project | [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) |
 
