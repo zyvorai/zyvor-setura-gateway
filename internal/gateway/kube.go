@@ -479,7 +479,10 @@ func (k *KubeSource) Load(ctx context.Context) (*Loaded, error) {
 	k.classes, k.gwRaw, k.rtRaw, k.extra = ours, gwRaw, rtRaw, extra
 	k.stale, k.addrs, k.svcRaw, k.gwPorts = stale, addrs, svcRaw, gwPorts
 	k.mu.Unlock()
-	sig, _ := json.Marshal(struct {
+	// The signature must see what /config hides (key and password hashes, the
+	// JWKS URL's query), or rotating a credential would not reload.
+	full := revealAuth(cfg)
+	sig, err := json.Marshal(struct {
 		G []*Gateway
 		R []*Route
 		B map[string]*BackendDef
@@ -489,8 +492,11 @@ func (k *KubeSource) Load(ctx context.Context) (*Loaded, error) {
 		X []*GRPCRoute
 		T []*TLSRoute
 		Y []any
-	}{cfg.Gateways, cfg.Routes, cfg.Backends, cfg.Secrets, cfg.Grants, cfg.Namespaces, cfg.GRPCRoutes, cfg.TLSRoutes,
+	}{cfg.Gateways, full.Routes, cfg.Backends, cfg.Secrets, cfg.Grants, cfg.Namespaces, full.GRPCRoutes, cfg.TLSRoutes,
 		[]any{cfg.ListenerSets, cfg.TCPRoutes, cfg.UDPRoutes, cfg.BackendTLS, cfg.CACerts, cfg.AIKeys, envoyDigest}})
+	if err != nil {
+		return nil, fmt.Errorf("config signature: %w", err)
+	}
 	sum := sha256.Sum256(sig)
 	k.syncRefWatches()
 	return &Loaded{Config: cfg, Hash: hex.EncodeToString(sum[:])}, nil
