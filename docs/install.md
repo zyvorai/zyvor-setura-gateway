@@ -1,8 +1,9 @@
 # Installing Zyvor Setura
 
-Setura is source-available: a paid Order under the
-[Zyvor Production Licence v2.0](../LICENSE) is required for use (a 30-day trial
-is available on request); see [licensing.md](licensing.md).
+Setura is source-available under the
+[Zyvor Production Licence v2.0](../LICENSE). The
+[Free Use Addendum](../FREE-USE-ADDENDUM.md) makes a 60-day evaluation and use on
+up to 3 nodes free; other use needs a paid Order; see [licensing.md](licensing.md).
 
 Release archives are named `setura_VERSION_OS_ARCH.tar.gz` (darwin and linux,
 amd64 and arm64) and contain `setura`, `man/setura.1`, `LICENSE`, `NOTICE` and

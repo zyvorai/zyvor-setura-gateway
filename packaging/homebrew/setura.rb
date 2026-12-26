@@ -39,8 +39,8 @@ class Setura < Formula
   def caveats
     <<~EOS
       Zyvor Setura is source-available under the Zyvor Production Licence v2.0.
-      A paid Order is required for use; a 30-day trial is available from
-      sales@zyvor.dev. Setura works without a key. To check a licence key:
+      Under the Free Use Addendum, a 60-day evaluation and use on up to 3 nodes
+      are free; other use needs a paid Order. No key is needed. To check one:
         setura licence verify KEY
     EOS
   end
