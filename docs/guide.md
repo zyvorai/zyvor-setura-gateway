@@ -326,4 +326,4 @@ Setura is complementary to the tools that read cluster state:
 
 ## Release and main
 
-**Release and `main`.** The README and this guide describe `main`. The latest release is 0.10.0: the binaries, `go install ...@latest` and the `latest` image give you that. What `main` has beyond it is listed under [Unreleased](https://github.com/zyvorai/zyvor-setura-gateway/blob/main/CHANGELOG.md#unreleased) in the changelog. For those, build `main`: `go install github.com/zyvorai/zyvor-setura-gateway/cmd/setura@main`.
+**Release and `main`.** The README and this guide describe `main`. The latest release is 0.10.0: the binaries, `go install ...@latest` and the `latest` image give you that. Anything `main` has beyond it is listed under [Unreleased](https://github.com/zyvorai/zyvor-setura-gateway/blob/main/CHANGELOG.md#unreleased) in the changelog. To use unreleased changes, build `main`: `go install github.com/zyvorai/zyvor-setura-gateway/cmd/setura@main`.

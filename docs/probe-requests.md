@@ -176,11 +176,11 @@ no trailing slash); inputs with spaces or control characters are refused.
 The action runs any command:
 
 ```yaml
-- uses: zyvorai/zyvor-setura-gateway@v0
+- uses: zyvorai/zyvor-setura-gateway@v0.10.0
   with:
     command: split
     args: http://127.0.0.1:8080/ --address 127.0.0.1 --expect orders-v1=90 --expect orders-v2=10 --requests 600
-- uses: zyvorai/zyvor-setura-gateway@v0
+- uses: zyvorai/zyvor-setura-gateway@v0.10.0
   with:
     command: cors
     args: https://api.shop.test/v1/items --origin https://app.shop.test --request-method PUT
