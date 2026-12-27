@@ -92,8 +92,8 @@ func specSnapshot(c *Config) []byte {
 	return b
 }
 
-// lintSnapshot is specSnapshot with the auth secrets left in, for the parts of
-// lintInput that have no source document. The live configuration is not modified.
+// lintSnapshot is specSnapshot with the auth secrets left in; see
+// UIInput.LintSnapshot. The live configuration is not modified.
 func lintSnapshot(c *Config) []byte {
 	reveal := func(p *AuthPolicy) *AuthPolicy {
 		if p == nil {
