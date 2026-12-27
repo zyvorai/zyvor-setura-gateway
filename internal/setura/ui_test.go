@@ -160,7 +160,7 @@ func TestUIStateWatchMode(t *testing.T) {
 		t.Fatalf("probe: %v %v", r, err)
 	}
 	b.Record(r, time.Now())
-	st = watchUIState(b, false)().(obj)
+	st = watchUIState(b, false, NewRedactor(nil))().(obj)
 	if h := asMap(st["summary"])["headline"]; h != "All targets passing" {
 		t.Fatalf("headline %v", h)
 	}

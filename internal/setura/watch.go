@@ -57,6 +57,7 @@ type watcher struct {
 	state           map[string]*targetState
 	uiAddr, uiToken string // --ui and --ui-token
 	uiRedact        bool
+	redactor        *Redactor    // shared by the dashboard state and feed when uiRedact
 	board           *healthBoard // dashboard state, nil unless --ui
 	hub             *webui.Hub   // dashboard live feed, nil unless --ui
 }
@@ -150,13 +151,34 @@ func (w *watcher) publishProbe(r *Report) {
 			ev.Text += ": " + reason
 		}
 	}
+	w.publish(ev)
+}
+
+// dashboardRedactor returns the Redactor of the dashboard, told the hosts being
+// watched so the feed and the state mask them under the same names.
+func (w *watcher) dashboardRedactor() *Redactor {
+	if w.redactor == nil {
+		w.redactor = NewRedactor(nil)
+		for _, t := range w.targets {
+			w.redactor.addHosts([]string{urlHost(t.URL)})
+		}
+	}
+	return w.redactor
+}
+
+// publish sends an event to the dashboard feed, masked under --ui-redact.
+func (w *watcher) publish(ev webui.Event) {
+	if w.uiRedact {
+		r := w.dashboardRedactor()
+		ev.Target, ev.Text = r.Mask(ev.Target, false), r.Mask(ev.Text, false)
+	}
 	w.hub.Publish(ev)
 }
 
 func (w *watcher) emit(evs []WatchEvent) {
 	for _, e := range evs {
 		if w.hub != nil && e.Kind == "change" {
-			w.hub.Publish(webui.Event{Kind: "change", Level: "warn", Target: e.Target, Text: e.Text})
+			w.publish(webui.Event{Kind: "change", Level: "warn", Target: e.Target, Text: e.Text})
 		}
 		if w.OnEvent != nil {
 			w.OnEvent(e)
@@ -368,7 +390,7 @@ func runWatch(w *watcher, ctx context.Context, listen string, allowRemote bool, 
 	}
 	if w.uiAddr != "" {
 		w.board, w.hub = newHealthBoard(), webui.NewHub(200)
-		h := webui.New(webui.Options{State: watchUIState(w.board, w.uiRedact), Hub: w.hub, Token: w.uiToken})
+		h := webui.New(webui.Options{State: watchUIState(w.board, w.uiRedact, w.dashboardRedactor()), Hub: w.hub, Token: w.uiToken})
 		addr, stop, err := webui.Serve(ctx, w.uiAddr, w.uiToken, h)
 		if err != nil {
 			return 0, userError(err.Error())

@@ -1,6 +1,7 @@
 package setura
 
 import (
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -24,11 +25,12 @@ type Redactor struct {
 	reverse    map[string]string
 	counts     map[string]int
 	namespaces map[string]bool
+	hosts      map[string]bool // lower case; hostnames without a dot, such as localhost
 }
 
 // NewRedactor masks the given namespaces in addition to IPs and hostnames.
 func NewRedactor(namespaces []string) *Redactor {
-	r := &Redactor{forward: map[string]string{}, reverse: map[string]string{}, counts: map[string]int{}, namespaces: map[string]bool{}}
+	r := &Redactor{forward: map[string]string{}, reverse: map[string]string{}, counts: map[string]int{}, namespaces: map[string]bool{}, hosts: map[string]bool{}}
 	for _, n := range namespaces {
 		if n != "" {
 			r.namespaces[n] = true
@@ -68,6 +70,8 @@ func (r *Redactor) Mask(s string, quoteValues bool) string {
 			return r.name("host", strings.ToLower(tok))
 		case r.isNamespace(tok):
 			return r.name("ns", tok)
+		case r.isHost(tok):
+			return r.name("host", strings.ToLower(tok))
 		}
 		return tok
 	})
@@ -88,6 +92,63 @@ func (r *Redactor) isNamespace(tok string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.namespaces[tok]
+}
+
+// addHosts extends the hostnames Mask hides. A name with no dot cannot be told
+// from a word, so Mask only hides the ones it has been told about.
+func (r *Redactor) addHosts(hosts []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, h := range hosts {
+		if h != "" {
+			r.hosts[strings.ToLower(h)] = true
+		}
+	}
+}
+
+func (r *Redactor) isHost(tok string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.hosts[strings.ToLower(tok)]
+}
+
+// urlHost returns the hostname of a URL, or "".
+func urlHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// reportHosts collects the hosts named by URLs and hostname fields.
+func reportHosts(report any) []string {
+	var out []string
+	var walk func(key string, v any)
+	walk = func(key string, v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, x := range t {
+				walk(k, x)
+			}
+		case []any:
+			for _, x := range t {
+				walk(key, x)
+			}
+		case []obj:
+			for _, x := range t {
+				walk(key, x)
+			}
+		case string:
+			if key == "hostname" || key == "hostnames" {
+				out = append(out, t)
+			} else if strings.Contains(t, "://") {
+				out = append(out, urlHost(t))
+			}
+		}
+	}
+	walk("", report)
+	return out
 }
 
 // Facts returns redacted copies of facts; IDs are preserved.

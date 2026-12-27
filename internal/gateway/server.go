@@ -139,6 +139,7 @@ type Server struct {
 	defaultAllow *compiledAllow // --client-allow-san/-cn
 	opts         Options
 	table        atomic.Pointer[Table]
+	loaded       atomic.Pointer[Config] // latest load matching the served table, for lint
 	stats        *Stats
 	obs          *obs
 	conns        *connTable   // nil when connection history is disabled
@@ -470,6 +471,7 @@ func (s *Server) Apply(ld *Loaded) error {
 		}
 	}
 	s.table.Store(t)
+	s.loaded.Store(cfg)
 	s.applyConnLimits(t)
 	s.postApply(t)
 	for p, bp := range s.ports {
@@ -586,6 +588,7 @@ func (s *Server) Reload(ctx context.Context, src Source) (bool, error) {
 		return false, nil // already refused and reported; wait for the file to change
 	}
 	if same {
+		s.loaded.Store(ld.Config)
 		s.markReloadOK()
 		return false, nil
 	}

@@ -3,6 +3,7 @@ package setura
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -238,7 +239,7 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 		for _, f := range asList(report["findings"]) {
 			fm := asMap(f)
 			help := ruleHelp[asStr(fm["id"])]
-			fi := obj{"id": fm["id"], "severity": fm["severity"], "resource": fm["resource"], "message": fm["message"],
+			fi := obj{"id": fm["id"], "severity": fm["severity"], "resource": fm["resource"], "message": urlUserinfo.ReplaceAllString(asStr(fm["message"]), "://<redacted>@"),
 				"title": help.Title, "why": help.Why, "fix": help.Fix}
 			allFindings = append(allFindings, fi)
 			findingsBy[asStr(fm["resource"])] = append(findingsBy[asStr(fm["resource"])], fi)
@@ -410,7 +411,11 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 	case attention > 0 || failing > 0:
 		n := attention + failing
 		status, headline = "attention", plural(n, "route needs", "routes need")+" attention"
-		detail = fmt.Sprintf("%d %s, %d %s", errs, pluralWord(errs, "error", "errors"), warns, pluralWord(warns, "warning", "warnings"))
+		detail = findingCounts(errs, warns)
+	case errs > 0:
+		// An error on something that is not a drawn route, such as a Gateway,
+		// still means lint rejects this configuration.
+		status, headline, detail = "attention", "Configuration has lint errors", findingCounts(errs, warns)
 	}
 	summary := obj{"status": status, "headline": headline, "detail": detail, "gateways": len(gateways), "listeners": listeners,
 		"routes": len(routes), "backends": len(backendSet), "attention": attention, "errors": errs, "warnings": warns}
@@ -434,6 +439,13 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 		state["connections"] = in.Connections
 	}
 	return scrub(state, in.Redact, in.Redactor), nil
+}
+
+// urlUserinfo matches the credentials of a URL quoted in a lint message.
+var urlUserinfo = regexp.MustCompile(`://[^/@\s"']*@`)
+
+func findingCounts(errs, warns int) string {
+	return fmt.Sprintf("%d %s, %d %s", errs, pluralWord(errs, "error", "errors"), warns, pluralWord(warns, "warning", "warnings"))
 }
 
 func findingList(f []obj) []any {
@@ -467,6 +479,7 @@ func scrub(state obj, redact bool, shared *Redactor) obj {
 			r = NewRedactor(nil)
 		}
 		r.addNamespaces(ReportNamespaces(state))
+		r.addHosts(reportHosts(state))
 	}
 	var walk func(key string, v any) any
 	walk = func(key string, v any) any {
