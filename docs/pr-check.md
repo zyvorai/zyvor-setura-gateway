@@ -116,7 +116,7 @@ jobs:
         with:
           path: head
       - id: check
-        uses: zyvorai/zyvor-setura-gateway@v0
+        uses: zyvorai/zyvor-setura-gateway@v0.10.0
         with:
           command: pr-check
           args: >-

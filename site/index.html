@@ -176,13 +176,15 @@ footer a{color:var(--ink-2)}footer a:hover{color:var(--ink)}
     <div class="install"><span class="p">$</span><span>setura gateway up examples/builtin-demo.json</span></div>
     <div class="terminal reveal">
       <div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
-<pre><span class="dim">$</span> setura explain https://orders.test --backend orders-v1
-dns      <span class="ok">ok</span>         <span class="dim">addresses=['127.0.0.1']</span>
-tcp      <span class="ok">ok</span>         <span class="dim">peer=127.0.0.1</span>
-tls      <span class="ok">ok</span>         <span class="dim">version=TLSv1.3</span>
-http     <span class="ok">ok</span>         <span class="dim">status=200 expected=200</span>
-backend  <span class="ok">ok</span>         <span class="dim">identity=orders-v1</span>
-assert   unused</pre>
+<pre><span class="dim">$</span> setura explain http://orders.mactra.test:8080/checkout \
+    --address 127.0.0.1 --backend orders-v1
+<span class="ok">✓</span> dns      <span class="dim">overridden addresses=['127.0.0.1']</span>
+<span class="ok">✓</span> tcp      ok         <span class="dim">peer=127.0.0.1</span>
+<span class="dim">–</span> tls      <span class="dim">unused</span>
+<span class="ok">✓</span> http     ok         <span class="dim">status=200 expected=200</span>
+<span class="ok">✓</span> backend  ok         <span class="dim">identity=orders-v1</span>
+<span class="dim">–</span> assert   <span class="dim">unused</span>
+<span class="ok">✓ Passed</span></pre>
     </div>
   </div>
 </header>
@@ -201,7 +203,8 @@ assert   unused</pre>
 <pre><span class="dim">$</span> setura gateway up examples/builtin-demo.json
 demo backend orders-v1  <span class="dim">http://127.0.0.1:19101</span>
 demo backend orders-v2  <span class="dim">http://127.0.0.1:19102</span>
-serving setura-demo/dev/web <span class="dim">:8080</span>
+serving setura-demo/dev/web <span class="dim">http://orders.mactra.test
+    (listening on 127.0.0.1:8080)</span>
 admin <span class="dim">http://127.0.0.1:19000</span>
 
 <span class="dim">$</span> setura bench http://orders.mactra.test:8080/checkout \
@@ -262,7 +265,7 @@ admin <span class="dim">http://127.0.0.1:19000</span>
         <h3>Fail the build on a blackholed route.</h3>
         <p><span class="inline" style="background:#1c1c1e;color:#f5f5f7">setura lint</span> exits 1 on errors, or on warnings too with <span class="inline" style="background:#1c1c1e;color:#f5f5f7">--strict</span>. Output is calm text for people, JSON for pipelines, and SARIF for GitHub code scanning. Adopt it on a messy cluster with a baseline and only new findings fail.</p>
       </div>
-      <img src="lint.png" alt="setura lint output listing two errors and two warnings with rule IDs" loading="lazy">
+      <img src="lint.png" alt="setura lint output listing two errors and two warnings with rule IDs, grouped by route" loading="lazy">
     </div>
   </div>
 </section>

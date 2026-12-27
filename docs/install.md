@@ -15,7 +15,7 @@ release process is described in [release-process.md](release-process.md).
 ## install.sh
 
     sh install.sh                      # latest release into ~/.local/bin
-    sh install.sh --version 0.9.0      # a specific release
+    sh install.sh --version 0.10.0     # a specific release
     sh install.sh --prefix /usr/local  # system-wide (needs write access)
     sh install.sh --dry-run            # print the plan, change nothing
     sh install.sh --uninstall          # remove the binary and man page again
@@ -88,7 +88,7 @@ instead is still `setura gateway install`.
 **Between releases, a checkout is ahead of the published image.** The chart in a
 checkout of `main` (and `setura gateway install` from a binary built from `main`)
 still names the image of the last release, but may pass flags that image does not
-know (`--shutdown-delay`, `/live` after 0.9.1), so the pod never becomes ready.
+know, so the pod never becomes ready.
 Install the published chart, check out the release tag, or build and push your own
 image and set `image.repository` and `image.tag` (`gateway install --image`).
 

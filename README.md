@@ -40,7 +40,7 @@ setura explain http://orders.mactra.test:8080/checkout --address 127.0.0.1
 setura bench   http://orders.mactra.test:8080/checkout --address 127.0.0.1 --requests 400 --concurrency 10
 ```
 
-`main` is ahead of the latest release; what a release binary lacks is listed under [Unreleased](CHANGELOG.md#unreleased) and in the [guide](docs/guide.md#release-and-main).
+These docs describe `main`, which can move ahead of the latest release: anything a release binary lacks is listed under [Unreleased](CHANGELOG.md#unreleased) ([release and main](docs/guide.md#release-and-main)).
 
 ## What you get
 

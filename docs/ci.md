@@ -10,9 +10,9 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
-      - uses: zyvorai/zyvor-setura-gateway@v0
+      - uses: zyvorai/zyvor-setura-gateway@v0.10.0
         with:
-          version: latest          # or a release such as 0.5.0
+          version: latest          # or a release such as 0.10.0
           command: lint
           args: --snapshot snapshot.json --manifest-dir k8s --format sarif --baseline .setura-baseline.json > setura.sarif
       - uses: github/codeql-action/upload-sarif@v3
@@ -62,7 +62,7 @@ it. `--write-baseline` writes every finding left after `--disable` and
 ```yaml
 repos:
   - repo: https://github.com/zyvorai/zyvor-setura-gateway
-    rev: v0.5.0
+    rev: v0.10.0
     hooks:
       - id: setura-lint
 ```
