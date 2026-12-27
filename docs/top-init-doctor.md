@@ -95,4 +95,4 @@ Flags: `--config FILE`, `--admin ADDR` (default `127.0.0.1:19000`; `SETURA_ADMIN
 | admin | open, protected with the token accepted, token missing, token rejected, unreachable | token missing, off-host without a token | token rejected, unreachable (only skipped when `--admin` was not given) |
 | endpoints | ejected or failing endpoints from the admin `/metrics` | any | |
 
-Checks that need an input that is not available (no `--config`, no admin API) are skipped, not failed. Exit codes: 0 healthy or warnings only, 1 any failure, 2 usage error. The last line is a verdict (`Gateway looks healthy`, `2 warnings, nothing blocking`, `1 problem needs fixing`) followed by `Next:` with the most useful fix.
+Checks that need an input that is not available (no `--config`, no admin API) are skipped, not failed. Exit codes: 0 healthy or warnings only, 1 any failure or nothing checked (every check skipped: verdict `Nothing was checked`, `ok: false`), 2 usage error. The last line is a verdict (`Gateway looks healthy`, `2 warnings, nothing blocking`, `1 problem needs fixing`) followed by `Next:` with the most useful fix.

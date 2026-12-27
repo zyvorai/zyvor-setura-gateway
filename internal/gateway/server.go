@@ -539,6 +539,10 @@ func (s *Server) Listening() []string {
 		switch l.L.Protocol {
 		case "HTTPS":
 			scheme = "https"
+		case "TCP":
+			scheme = "tcp"
+		case "UDP":
+			scheme = "udp"
 		case "TLS":
 			scheme = "tls-passthrough"
 			if l.Terminate {

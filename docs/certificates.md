@@ -14,6 +14,17 @@ An HTTPS listener with a `hostname` and **no `certificateRefs`** gets its certif
 ACME CA. A listener that has `certificateRefs` is untouched, so Secrets and ACME mix freely.
 One certificate is ordered per listener hostname.
 
+The listener still needs a `tls` block: without one `setura lint` reports SET007 and the gateway
+refuses the configuration. In the Gateway's `spec`:
+
+```json
+"listeners": [
+  {"name": "web", "protocol": "HTTP", "port": 80, "hostname": "shop.example.com"},
+  {"name": "websecure", "protocol": "HTTPS", "port": 443, "hostname": "shop.example.com",
+   "tls": {"mode": "Terminate"}}
+]
+```
+
 | Flag | Meaning |
 | --- | --- |
 | `--acme-dir DIR` | Enables ACME and stores the account key, account URL and certificates in `DIR` (directories 0700, files 0600, written atomically). |

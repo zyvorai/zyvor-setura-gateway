@@ -142,8 +142,13 @@ func TestDoctorGatewayConfig(t *testing.T) {
 		t.Fatalf("lint = %+v", c)
 	}
 	r = doctorGateway(dgOpts("", "127.0.0.1:1", false), env)
-	if c := dgFind(r, "config"); c.State != "skip" || !r.OK {
-		t.Fatalf("no config: %+v ok=%v", c, r.OK)
+	for _, c := range r.Checks {
+		if c.State != "skip" {
+			t.Fatalf("no config, no admin: %+v", c)
+		}
+	}
+	if r.OK || r.Verdict != "Nothing was checked" || !strings.Contains(r.Next, "--config") {
+		t.Fatalf("all skipped: ok=%v verdict %q next %q", r.OK, r.Verdict, r.Next)
 	}
 }
 

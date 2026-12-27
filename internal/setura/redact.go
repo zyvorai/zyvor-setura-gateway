@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 var (
@@ -18,6 +19,7 @@ var (
 // ns-1, value-1) and can reverse the substitution on a model's answer. The
 // mapping lives only in memory and is never sent anywhere.
 type Redactor struct {
+	mu         sync.Mutex // guards the maps, for a Redactor shared between requests
 	forward    map[string]string
 	reverse    map[string]string
 	counts     map[string]int
@@ -36,6 +38,8 @@ func NewRedactor(namespaces []string) *Redactor {
 }
 
 func (r *Redactor) name(kind, original string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	key := kind + "\x00" + original
 	if p, ok := r.forward[key]; ok {
 		return p
@@ -62,11 +66,28 @@ func (r *Redactor) Mask(s string, quoteValues bool) string {
 			return r.name("ip", tok)
 		case strings.Contains(tok, "."):
 			return r.name("host", strings.ToLower(tok))
-		case r.namespaces[tok]:
+		case r.isNamespace(tok):
 			return r.name("ns", tok)
 		}
 		return tok
 	})
+}
+
+// addNamespaces extends the namespaces Mask hides.
+func (r *Redactor) addNamespaces(namespaces []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range namespaces {
+		if n != "" {
+			r.namespaces[n] = true
+		}
+	}
+}
+
+func (r *Redactor) isNamespace(tok string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.namespaces[tok]
 }
 
 // Facts returns redacted copies of facts; IDs are preserved.

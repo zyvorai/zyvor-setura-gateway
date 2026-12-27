@@ -59,6 +59,9 @@ func shadowRules(specs obj, ns string) []obj {
 		for i, r := range rules {
 			for _, f := range asList(asMap(r)["filters"]) {
 				fm := asMap(f)
+				if _, ok := fm[builtin.ShadowDiffKey]; ok {
+					add(fmt.Sprintf("rule %d: %s sits on the filter, where it is never read: move it inside requestMirror", i+1, builtin.ShadowDiffKey))
+				}
 				if asStr(fm["type"]) != "RequestMirror" {
 					continue
 				}

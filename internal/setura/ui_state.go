@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	builtin "github.com/zyvorai/zyvor-setura-gateway/internal/gateway"
 )
 
 // UIStateSchema identifies the document served at /api/state by "setura ui".
@@ -31,6 +33,9 @@ type UIInput struct {
 	// supplies what is drawn. The gateway passes its unredacted configuration
 	// here; nothing but lint findings may come from it.
 	LintSnapshot obj
+	// Redactor, with Redact, keeps the placeholders of a long-running dashboard
+	// the same from one refresh to the next. Nil uses a fresh one.
+	Redactor *Redactor
 }
 
 // ruleHelp is the plain-language explanation shown for each lint rule.
@@ -51,6 +56,17 @@ var ruleHelp = map[string]struct{ Title, Why, Fix string }{
 	"SET014": {"Backend weights are invalid", "A weight is negative or too large, or the rule mixes Service and non-Service backends.", "Use weights from 0 up, and keep one kind of backend per rule."},
 	"SET016": {"Auth policy is weak", "A JWT policy has no audience, so tokens issued for other services by the same issuer pass, or its JWKS is fetched over plain http.", "Set jwt.audience to this service's identifier and serve the JWKS over https (see docs/security.md)."},
 	"SET017": {"Secret stored in clear text", "An API key or basic auth password is written in the config instead of a hash.", "Store a hash made with setura gateway hash and remove the clear text."},
+	"SET020": {"API plan file is invalid", "The plan file does not parse or validate, so the gateway cannot use it to meter or limit anyone.", "Fix the reported field (see docs/metering-plans.md)."},
+	"SET021": {"Plan names a missing route", "A plan or the unmetered list names a route that no HTTPRoute has, so that entry never applies.", "Use the route's namespace/name, or remove the entry."},
+	"SET022": {"Plan maps an unknown API key", "The plan file maps an API key name that no route declares, so no request can present it.", "Use a key name from a route's apiKey policy, or remove the identity."},
+	"SET030": {"Response or limit block is invalid", "A direct-response, rate-limit or limits setting cannot be parsed, names no rule, or conflicts with what else the rule does.", "Fix what the message names."},
+	"SET031": {"Fault block is invalid", "A fault injection block cannot be parsed, has no ttl or expiry, or names no rule.", "Fix the JSON and give the fault a ttl or expires time (see docs/chaos.md)."},
+	"SET060": {"OIDC sign-in is weakly protected", "The login or the session cookie can be read or forged more easily than it should be.", "Use an https issuer, a secure Lax or Strict cookie and a client secret."},
+	"SET061": {"Authorization rules do not do what they say", "As written, the rules refuse everyone, change nothing, or hide the rules after them.", "Set defaultAction and order the rules so each one can match."},
+	"SET062": {"Sign-in cookie has no CSRF protection", "The browser sends the OIDC session cookie by itself, so another site can post to this route as the signed-in user.", "Add \"csrf\": {} to the rule's auth block."},
+	"SET063": {"Claim header can never be filled", "The header uses {claim:NAME}, but the rule verifies no token or session that would carry the claim.", "Add a jwt or oidc policy to the rule, or drop the variable."},
+	"SET064": {"TLS listener options are invalid", "A cipher suite or session resumption option is unknown, insecure or has no effect.", "Fix the value under the listener's tls.options."},
+	"SET065": {"Injected credential is open to anyone", "The gateway adds a credential to the request without requiring the caller to authenticate.", "Add an auth method, ipAllow or requireClientCert to the rule."},
 	"SET023": {"Unknown Setura extension key", "A key under setura.zyvor.dev/ is not an extension the gateway knows, so it is never read: a misspelling such as authh or rate-limt leaves the route without the protection you meant.", "Fix the spelling (the message suggests the nearest known key) or remove the key."},
 	"SET018": {"Auth block is invalid", "The auth block or annotation cannot be parsed or compiled, or it names a rule that does not exist. The route is not served.", "Fix the JSON (see docs/security.md)."},
 	"SET015": {"Shadow-diff block is invalid", "The shadow-diff block or annotation cannot be parsed, or it names a rule that has no RequestMirror filter.", "Fix the JSON (see docs/shadow.md), or add a RequestMirror filter to that rule."},
@@ -201,6 +217,8 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 	}
 	routeStats, backendStats := asMap(stats["routes"]), asMap(stats["backends"])
 
+	ruleStats, hasRuleStats := stats["ruleBackends"].(map[string]any)
+
 	ns := ""
 	gateways, routes := []any{}, []any{}
 	findingsBy := map[string][]obj{}
@@ -308,6 +326,12 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 							req, e := counters(c)
 							b["requests"], b["errors"] = req, e
 						}
+						// The counters above cover every rule that uses the
+						// backend; the split of this rule needs its own.
+						if hasRuleStats {
+							req, e := counters(ruleStats[builtin.RuleBackendKey(kind, objNS+"/"+objName, i, bkey)])
+							b["ruleRequests"], b["ruleErrors"] = req, e
+						}
 						backends = append(backends, b)
 					}
 					rules = append(rules, obj{"index": i + 1, "matches": matches, "filters": filters, "backends": backends})
@@ -409,7 +433,7 @@ func BuildUIState(snapshot obj, in UIInput) (obj, error) {
 	if in.Connections != nil {
 		state["connections"] = in.Connections
 	}
-	return scrub(state, in.Redact), nil
+	return scrub(state, in.Redact, in.Redactor), nil
 }
 
 func findingList(f []obj) []any {
@@ -436,17 +460,22 @@ var unmasked = map[string]bool{"schema": true, "generated": true, "time": true, 
 
 // scrub removes keys that look like secrets and, when redact is set, masks
 // hostnames, IPs and namespaces with the same Redactor the AI report uses.
-func scrub(state obj, redact bool) obj {
+func scrub(state obj, redact bool, shared *Redactor) obj {
 	var r *Redactor
 	if redact {
-		r = NewRedactor(ReportNamespaces(state))
+		if r = shared; r == nil {
+			r = NewRedactor(nil)
+		}
+		r.addNamespaces(ReportNamespaces(state))
 	}
 	var walk func(key string, v any) any
 	walk = func(key string, v any) any {
 		switch t := v.(type) {
 		case map[string]any:
 			out := obj{}
-			for k, x := range t {
+			// In key order, so placeholders are numbered the same way every time.
+			for _, k := range sortedKeys(t) {
+				x := t[k]
 				lk := strings.ToLower(k)
 				drop := false
 				for _, s := range secretKey {

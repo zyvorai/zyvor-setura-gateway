@@ -455,35 +455,49 @@ func (f *runFlags) finish(stdout, stderr io.Writer, lint func([]byte) (bool, str
 	if err := f.obs.apply(&f.opts); err != nil {
 		return nil, err
 	}
-	closeFn := func() {}
+	var rf *rotatingFile
 	switch f.accessLog {
 	case "off", "":
 	case "-":
 		f.opts.AccessLog = stdout
 	default:
-		rf, err := newRotatingFile(f.accessLog, f.rotate)
-		if err != nil {
+		var err error
+		if rf, err = newRotatingFile(f.accessLog, f.rotate); err != nil {
 			return nil, err
 		}
 		f.opts.AccessLog = rf
-		hup := make(chan os.Signal, 1)
-		signal.Notify(hup, syscall.SIGHUP)
-		stopHup := make(chan struct{})
-		go func() {
-			for {
-				select {
-				case <-hup:
-					if err := rf.Reopen(); err != nil {
-						fmt.Fprintf(stderr, "access log: reopen on SIGHUP: %v\n", err)
-					}
-				case <-stopHup:
-					return
-				}
-			}
-		}()
-		closeFn = func() { signal.Stop(hup); close(stopHup); rf.Close() }
 	}
-	return closeFn, nil
+	return handleHup(rf, stderr), nil
+}
+
+// handleHup reopens the access log file on SIGHUP. It takes the signal even
+// without a file (rf nil), because the default action would kill the gateway.
+func handleHup(rf *rotatingFile, stderr io.Writer) (closeFn func()) {
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	stopHup := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-hup:
+				if rf == nil {
+					continue
+				}
+				if err := rf.Reopen(); err != nil {
+					fmt.Fprintf(stderr, "access log: reopen on SIGHUP: %v\n", err)
+				}
+			case <-stopHup:
+				return
+			}
+		}
+	}()
+	return func() {
+		signal.Stop(hup)
+		close(stopHup)
+		if rf != nil {
+			rf.Close()
+		}
+	}
 }
 
 // Main runs "setura gateway ...". lint is the snapshot linter (nil disables
