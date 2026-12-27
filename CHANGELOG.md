@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **WebSocket and other upgrades returned 502 on rules with `timeouts.backendRequest` or `retry.perTryTimeout`** (`101 switching protocols response with non-writable body`). The upgrade now goes through, and neither timeout cuts the upgraded stream. `timeouts.request` behaves as before.
 - **The dashboard reported working routes with API key or basic auth as not served.** `gateway run --ui` linted its redacted copy of the configuration, so every `<redacted>` hash raised SET018 ("route needs attention") while the route worked and `setura lint` was clean. It now lints the real configuration; hashes are still never part of anything the dashboard serves.
 - **The compose demo stack did not start.** `compose.yaml` binds the admin endpoint to `0.0.0.0` inside the container without a token, which the gateway refuses, so `scripts/deploy-remote.sh --container` ended with "gateway did not become ready". The script now generates an admin token next to the dashboard token (also into an existing `.env`), and its failure message shows the container log.
 - **The `.rpm` packages could not be installed.** `rpm -i` refused them on Fedora and Rocky Linux 9 with `invalid signature tag Archivesize (1046)` (releases 0.9.0 and 0.9.1 included): the main header repeated the payload size that rpm takes from the signature header, and carried no payload digest, which rpm 6 requires. CI now installs the built package with real `rpm`.
