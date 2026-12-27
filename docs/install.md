@@ -95,7 +95,7 @@ image and set `image.repository` and `image.tag` (`gateway install --image`).
 **Published chart 0.9.1.** Its ClusterRole lacks access to `tcproutes`, `udproutes`,
 `listenersets` and `backendtlspolicies`, and `list`/`watch` on Secrets and ConfigMaps, so
 those routes and policies are not served after a Helm install of that version.
-`setura gateway install` is not affected. Fixed on `main`, not yet released.
+`setura gateway install` is not affected. Fixed in 0.10.0.
 
 ## Docker
 

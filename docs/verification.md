@@ -55,7 +55,7 @@ gateway's Redis deadline because its bash fake can miss 250 ms on a busy machine
 The script exits 1 when any check fails. Each fixed behaviour has a Go regression test as well;
 the e2e run proves the same thing through the real binaries.
 
-## Unreleased: no ready endpoints, graceful shutdown, connect retries, session keys
+## 0.10.0: no ready endpoints, graceful shutdown, connect retries, session keys
 
 * `make vet`, `make test` (race detector), `go test -race -count=3 ./internal/gateway` and
   `make e2e` (39 checks; one assertion about gRPC-web is skipped by the script) passed on

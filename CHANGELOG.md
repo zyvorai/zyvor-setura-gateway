@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.10.0
+
+### Security: rotating a credential in place did not take effect (v0.7.0-rc1 to 0.9.1)
+
+In a cluster (`--kubernetes`), replacing an API key or password hash under the same name did not reload the gateway: **the old credential kept working** and the new one was refused until something else changed or the gateway restarted. Affected releases: v0.7.0-rc1 to 0.9.1. Fixed in 0.10.0.
+
+Workaround on the affected releases: give the key or user a new name when you rotate it, or restart the gateway after the change. If you rotated a credential in place on an affected release and the gateway has not restarted since, treat the old one as still accepted until you upgrade or restart.
+
+### Not tested for this release
+
+- The rotation fix is covered by tests against a fake Kubernetes API, not by rotating a credential on a real cluster.
+- The Gateway API conformance suite was not run for this release.
+- The dashboard changes were not viewed in a browser or checked against a real cluster.
+- Upgrading an existing installation from 0.9.1, including a Helm upgrade, was not tried.
+
+Read the two "Behaviour changes" and "Breaking-ish change" sections below before upgrading from 0.9.1.
+
 ### Changed
 
 - The dashboard's "needs a token" page says where the token comes from and how to set a new one.

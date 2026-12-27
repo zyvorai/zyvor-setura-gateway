@@ -13,7 +13,7 @@ import (
 )
 
 // Version is the release version, overridden at build time with -ldflags.
-var Version = "0.9.1"
+var Version = "0.10.0"
 
 type stringList []string
 
