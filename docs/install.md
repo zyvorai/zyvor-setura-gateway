@@ -74,7 +74,7 @@ Install them first ([CRDs](install-options.md#gateway-api-crds)):
 
     kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
 
-    helm install setura oci://ghcr.io/zyvorai/charts/setura --version X.Y.Z
+    helm install setura oci://ghcr.io/zyvorai/charts/setura --version 0.10.0
     helm install setura packaging/helm/setura          # from a checkout
 
 With default values it creates the same objects as `setura gateway install`
