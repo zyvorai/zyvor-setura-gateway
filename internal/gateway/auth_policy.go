@@ -51,9 +51,11 @@ type AuthPolicy struct {
 	Realm string `json:"realm,omitempty"`
 
 	annErr error
+	annRaw string // the annotation value behind annErr
 	c      *compiledAuth
-	// reveal makes MarshalJSON keep the secrets. Only lintSnapshot sets it, on
-	// private copies whose encoding is linted and never leaves the process.
+	// reveal makes MarshalJSON keep the secrets and show why a policy is
+	// invalid. Only revealAuth sets it, on private copies whose encoding is
+	// linted or hashed and never leaves the process.
 	reveal bool
 }
 
@@ -64,7 +66,17 @@ func (p *AuthPolicy) MarshalJSON() ([]byte, error) {
 	type plain AuthPolicy
 	cp := plain(*p)
 	if p.reveal {
-		return json.Marshal(cp)
+		// An invalid policy has no fields. Encode what was written instead, so
+		// that lint reports it and a change of it changes the signature.
+		switch {
+		case p.annErr == nil:
+			return json.Marshal(cp)
+		case p.annRaw == "":
+			return json.Marshal(map[string]string{"invalid": p.annErr.Error()})
+		case json.Valid([]byte(p.annRaw)):
+			return []byte(p.annRaw), nil
+		}
+		return json.Marshal(p.annRaw)
 	}
 	if p.JWT != nil {
 		j := *p.JWT
@@ -160,7 +172,7 @@ func annotateAuthSlots(n int, slot func(i int) **AuthPolicy, ann map[string]stri
 		}
 		p, err := ParseAuthBlock([]byte(v))
 		if err != nil {
-			p = &AuthPolicy{annErr: fmt.Errorf("annotation %s: %w", key, err)}
+			p = &AuthPolicy{annErr: fmt.Errorf("annotation %s: %w", key, err), annRaw: v}
 		}
 		*sp = p
 	}

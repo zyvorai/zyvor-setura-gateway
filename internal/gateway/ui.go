@@ -93,8 +93,13 @@ func specSnapshot(c *Config) []byte {
 }
 
 // lintSnapshot is specSnapshot with the auth secrets left in; see
-// UIInput.LintSnapshot. The live configuration is not modified.
-func lintSnapshot(c *Config) []byte {
+// UIInput.LintSnapshot.
+func lintSnapshot(c *Config) []byte { return specSnapshot(revealAuth(c)) }
+
+// revealAuth is a shallow copy of c whose auth policies encode in full. The
+// live configuration is not modified. The encoding holds secrets: it must not
+// be served, logged or stored.
+func revealAuth(c *Config) *Config {
 	reveal := func(p *AuthPolicy) *AuthPolicy {
 		if p == nil {
 			return nil
@@ -122,7 +127,7 @@ func lintSnapshot(c *Config) []byte {
 		}
 		cc.GRPCRoutes[i] = &cp
 	}
-	return specSnapshot(&cc)
+	return &cc
 }
 
 // lintSource is the latest load of the configuration t serves. A reload can

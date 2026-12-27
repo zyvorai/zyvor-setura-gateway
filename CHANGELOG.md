@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- **In a cluster, rotating a credential in place did not take effect.** The controller detected changes from a redacted copy of the configuration, so replacing only an API key or password hash (or clear-text value, or the query of `jwt.jwksUri`) under the same name did not reload: the old credential kept working and the new one was refused until something else changed or the gateway restarted.
+- **The dashboard raised no finding for an auth annotation the gateway cannot use.** It now reports SET018.
 - **`gateway run --ui` could show "All routes healthy" for a configuration `setura lint` rejects** (a misspelt or unusable `setura.zyvor.dev/` annotation, a `shadow-diff` key on the filter, with `--force`). The dashboard now lints the configuration as it was loaded, a config file or the cluster objects, instead of a re-encoding of what compiled. A lint error that belongs to no route (on a Gateway, say) also turns the status line to "Configuration has lint errors", and URL credentials are removed from finding messages.
 - `setura watch --ui --ui-redact` left single-label hostnames such as `localhost` readable, and its live feed was not redacted at all.
 - **WebSocket and other upgrades returned 502 on rules with `timeouts.backendRequest` or `retry.perTryTimeout`** (`101 switching protocols response with non-writable body`). The upgrade now goes through, and neither timeout cuts the upgraded stream. `timeouts.request` behaves as before.
