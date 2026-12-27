@@ -226,7 +226,6 @@ func runHistory(fs *flag.FlagSet, rest []string, stdout, stderr io.Writer, u *ui
 	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "setura history: expected FILE")
 		exampleHint(stderr, "history")
-		exampleHint(stderr, "history")
 		return 2, usageError{"FILE"}
 	}
 	if *format != "table" && *format != "json" {

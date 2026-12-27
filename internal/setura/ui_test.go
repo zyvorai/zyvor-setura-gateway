@@ -180,7 +180,7 @@ func TestUIStateRedactAndScrub(t *testing.T) {
 	if st["schema"] != UIStateSchema || !strings.HasPrefix(asStr(st["generated"]), "20") {
 		t.Fatal("structural fields must not be masked")
 	}
-	cleaned := scrub(obj{"ok": "v", "apiToken": "x", "nested": obj{"Password": "p", "keep": "k"}, "list": []any{obj{"secretKey": "s"}}}, false)
+	cleaned := scrub(obj{"ok": "v", "apiToken": "x", "nested": obj{"Password": "p", "keep": "k"}, "list": []any{obj{"secretKey": "s"}}}, false, nil)
 	b, _ := json.Marshal(cleaned)
 	if strings.Contains(string(b), "apiToken") || strings.Contains(string(b), "Password") || strings.Contains(string(b), "secretKey") || !strings.Contains(string(b), `"keep":"k"`) {
 		t.Fatalf("scrub: %s", b)

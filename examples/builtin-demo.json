@@ -37,7 +37,7 @@
     }
   },
   "backends": {
-    "orders-v1:80": {"endpoints": ["127.0.0.1:19101"], "timeout": "5s"},
-    "orders-v2:80": {"endpoints": ["127.0.0.1:19102"], "timeout": "5s"}
+    "orders-v1:80": {"endpoints": ["127.0.0.1:19101"]},
+    "orders-v2:80": {"endpoints": ["127.0.0.1:19102"]}
   }
 }

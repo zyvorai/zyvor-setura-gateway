@@ -70,7 +70,12 @@ func (c *RateLimitConfig) validate() error {
 			return err
 		}
 	}
-	switch k := c.Key; {
+	return CheckRateKey(c.Key)
+}
+
+// CheckRateKey validates a --rate-key value; empty means the default.
+func CheckRateKey(k string) error {
+	switch {
 	case k == "" || k == "ip" || k == "route":
 	case strings.HasPrefix(k, "header:") && len(k) > len("header:"):
 	default:

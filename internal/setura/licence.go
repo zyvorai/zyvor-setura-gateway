@@ -61,6 +61,7 @@ type LicenceResult struct {
 	Issued   string `json:"issued,omitempty"`
 	Expires  string `json:"expires,omitempty"`
 	DaysLeft int64  `json:"daysLeft,omitempty"`
+	Message  string `json:"message,omitempty"`
 	decoded  bool
 }
 
@@ -268,7 +269,12 @@ func runLicence(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv
 	default:
 		if key = findLicenceKey(getenv); key == "" {
 			if sub == "show" {
-				fmt.Fprintf(stdout, "status    unlicensed (trial)\nno key found: set SETURA_LICENCE_KEY or put one in %s\n", licenceKeyPath(getenv))
+				msg := "no key found: set SETURA_LICENCE_KEY or put one in " + licenceKeyPath(getenv)
+				if *format == "json" {
+					_ = writeJSON(stdout, LicenceResult{Status: "unlicensed", Message: msg})
+				} else {
+					fmt.Fprintf(stdout, "status    unlicensed (trial)\n%s\n", msg)
+				}
 				return 1
 			}
 			fmt.Fprintln(stderr, "setura licence: no key given and none configured (SETURA_LICENCE_KEY, SETURA_LICENCE_FILE)")

@@ -73,6 +73,8 @@ another namespace than the snapshot `namespace`.
   to a string, a list, or an object. Endpoints are `host:port` or `http(s)://host:port`.
   Endpoints are used round-robin; with a `healthCheck`, unhealthy ones are skipped (when
   all are unhealthy, all are tried). `timeout` bounds the whole upstream request.
+  That includes WebSocket and other upgraded connections, which are closed when it expires, so
+  leave it (and the rule's `timeouts.request`) unset where those are served.
   `insecureSkipVerify` is available for https upstreams. `protocol: "h2c"` speaks HTTP/2 with prior
   knowledge to plain `http://` endpoints (a Service port with `appProtocol: kubernetes.io/h2c` does the
   same); `proxyProtocol: "v1"|"v2"` sends a PROXY protocol header on every upstream connection (HTTP,

@@ -70,6 +70,9 @@ func runWhy(fs *flag.FlagSet, rest []string, stdout, stderr io.Writer, u *ui) (i
 		return usage("--format must be pretty or json")
 	}
 	pretty := *format == "pretty"
+	if err := builtin.CheckRateKey(*rateKey); err != nil {
+		return usage("--rate-key: " + err.Error())
+	}
 	var policy builtin.ExplainServer
 	if *rateLimit != "" {
 		if *admin != "" {

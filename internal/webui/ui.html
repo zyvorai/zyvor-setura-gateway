@@ -649,7 +649,7 @@ function clear(e){while(e.firstChild)e.removeChild(e.firstChild);return e}
 function sv(tag,attrs){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);return e}
 function pct(x){var p=x*100;return (p>=10||p===0?Math.round(p):Math.round(p*10)/10)+'%'}
 function num(n){return Number(n).toLocaleString()}
-function plural(n,a,b){return n+' '+(n===1?a:b)}
+function plural(n,a,b){return (typeof n==='number'?num(n):n)+' '+(String(n)==='1'?a:b)}
 function ago(iso){var s=Math.max(0,Math.round((Date.now()-Date.parse(iso))/1000));if(!isFinite(s))return '';if(s<5)return 'just now';if(s<60)return s+'s ago';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return Math.floor(s/86400)+'d ago'}
 function clock(iso){var d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeString([], {hour12:false})}
 
@@ -1064,9 +1064,9 @@ function renderSheet(r,keep){
   var fsec=h('div',{class:'sec'},h('h3',{text:'Findings'}));
   if(!(r.findings||[]).length)fsec.appendChild(h('p',{class:'good',text:'Nothing to fix. This route passes every lint check.'}));
   (r.findings||[]).forEach(function(f){
-    fsec.appendChild(h('div',{class:'find'},h('b',{text:f.title||f.message}),h('p',{text:f.why||f.message}),
+    fsec.appendChild(h('div',{class:'find'},h('b',{text:f.title||f.message}),f.why?h('p',{text:f.why}):null,
       f.fix?h('p',{class:'fix'},h('span',{text:'Fix: '}),f.fix):null,
-      h('code',{text:f.id+' \u00b7 '+f.message})));
+      h('code',{text:f.id+(f.title?' \u00b7 '+f.message:'')})));
   });
   body.appendChild(fsec);
   var sec=h('div',{class:'sec'},h('h3',{text:'Rules'}));
@@ -1079,9 +1079,11 @@ function renderSheet(r,keep){
     if(bs.length){
       el.appendChild(h('div',{class:'lbl',text:'Traffic split (declared weights)'}));
       el.appendChild(splitBar(bs,false));
-      var tot=bs.reduce(function(a,b){return a+(b.requests||0)},0);
-      if(tot>0){el.appendChild(h('div',{class:'cap',text:'Observed'}));el.appendChild(splitBar(bs,true,true))}
-      el.appendChild(backendList(bs));
+      /* this rule's own counts: b.requests covers every rule using the backend */
+      var own=bs.map(function(b){return {name:b.name,port:b.port,weight:b.weight,share:b.share,requests:b.ruleRequests}});
+      var tot=own.reduce(function(a,b){return a+(b.requests||0)},0);
+      if(tot>0){el.appendChild(h('div',{class:'cap',text:'Observed'}));el.appendChild(splitBar(own,true,true))}
+      el.appendChild(backendList(own));
     }else if(!(u.filters||[]).some(function(f){return f.type==='RequestRedirect'}))el.appendChild(h('p',{class:'good',text:'No backends: matching requests get an error.'}));
     sec.appendChild(el);
   });

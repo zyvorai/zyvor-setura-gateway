@@ -360,7 +360,7 @@ func (s *Server) serveGRPC(w http.ResponseWriter, r *http.Request, port int) {
 	st.route = rule.RouteKey
 	idx := rule.Index
 	st.rule = &idx
-	st.match, st.matched = e.MatchIdx, true
+	st.match, st.matched, st.grpcRule = e.MatchIdx, true, e.GRPC
 	st.markRoute()
 	if s.grpcRateLimited(rec, r, st) {
 		return

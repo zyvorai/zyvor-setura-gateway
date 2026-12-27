@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"strconv"
 	"sync"
 	"sync/atomic"
 )
@@ -28,10 +29,23 @@ type Stats struct {
 	mu       sync.RWMutex
 	routes   map[string]*statCounter
 	backends map[string]*statCounter
+	// ruleBackends counts per route rule and backend (see RuleBackendKey), since
+	// one backend may serve many rules.
+	ruleBackends map[string]*statCounter
 }
 
 func newStats() *Stats {
-	return &Stats{routes: map[string]*statCounter{}, backends: map[string]*statCounter{}}
+	return &Stats{routes: map[string]*statCounter{}, backends: map[string]*statCounter{}, ruleBackends: map[string]*statCounter{}}
+}
+
+// RuleBackendKey names the counter of one backend within one rule. kind is
+// HTTPRoute or GRPCRoute, route "ns/name", rule the 0-based rule index.
+func RuleBackendKey(kind, route string, rule int, backend string) string {
+	return kind + " " + route + " " + strconv.Itoa(rule) + " " + backend
+}
+
+func (s *Stats) recordRule(key string, status int) {
+	s.counter(s.ruleBackends, key).add(status)
 }
 
 func (s *Stats) counter(m map[string]*statCounter, key string) *statCounter {
@@ -92,5 +106,5 @@ func (s *Stats) Snapshot() map[string]any {
 		}
 		return out
 	}
-	return map[string]any{"requests": s.total.Load(), "unmatched": s.unmatched.Load(), "routes": cp(s.routes), "backends": cp(s.backends)}
+	return map[string]any{"requests": s.total.Load(), "unmatched": s.unmatched.Load(), "routes": cp(s.routes), "backends": cp(s.backends), "ruleBackends": cp(s.ruleBackends)}
 }

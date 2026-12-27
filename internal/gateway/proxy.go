@@ -59,6 +59,7 @@ func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 type reqState struct {
 	listener, route, backend, errMsg string
 	rule                             *int
+	grpcRule                         bool // the rule belongs to a GRPCRoute
 	reqID                            string
 	trace                            traceInfo
 
@@ -137,6 +138,13 @@ func (s *Server) logRequest(rec *recorder, r *http.Request, st *reqState, start 
 		status = 200
 	}
 	s.stats.record(st.route, st.backend, status)
+	if st.rule != nil && st.backend != "" {
+		kind := "HTTPRoute"
+		if st.grpcRule {
+			kind = "GRPCRoute"
+		}
+		s.stats.recordRule(RuleBackendKey(kind, st.route, *st.rule, st.backend), status)
+	}
 	end := time.Now()
 	d := end.Sub(start)
 	s.hist.observe(st.route, status, d)
@@ -225,7 +233,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request, port int) {
 	st.route = rule.RouteKey
 	idx := rule.Index
 	st.rule = &idx
-	st.match, st.matched = e.MatchIdx, true
+	st.match, st.matched, st.grpcRule = e.MatchIdx, true, e.GRPC
 	st.markRoute()
 	if s.rateLimited(rec, r, st) || s.ruleRateLimited(rec, r, st, rule) {
 		return

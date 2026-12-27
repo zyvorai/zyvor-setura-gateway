@@ -187,11 +187,13 @@ func doctorGateway(o dgOptions, env dgEnv) *dgReport {
 		rep.Checks = append(rep.Checks, crdsCheck(o, env), clusterStatusCheck(o, env), envoyPoliciesCheck(o, env))
 	}
 
-	fails, warns := 0, 0
+	fails, warns, skips := 0, 0, 0
 	var firstFail, firstWarn *dgCheck
 	for i := range rep.Checks {
 		c := &rep.Checks[i]
 		switch c.State {
+		case "skip":
+			skips++
 		case "fail":
 			fails++
 			if firstFail == nil {
@@ -204,8 +206,12 @@ func doctorGateway(o dgOptions, env dgEnv) *dgReport {
 			}
 		}
 	}
-	rep.OK = fails == 0
+	checked := skips < len(rep.Checks)
+	rep.OK = fails == 0 && checked
 	switch {
+	case !checked:
+		rep.Verdict = "Nothing was checked"
+		rep.Next = "setura doctor gateway --config setura.json --admin " + o.Admin
 	case fails > 0:
 		rep.Verdict = plural(fails, "problem needs", "problems need") + " fixing"
 		rep.Next = firstFail.Fix

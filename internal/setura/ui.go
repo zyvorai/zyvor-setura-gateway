@@ -136,8 +136,9 @@ func uiCommand(cluster *Cluster, rest []string, stdout, stderr io.Writer) (int, 
 		load = func() (obj, error) { return readSnapshot(*snap) }
 	}
 	p := &uiProvider{load: load, hub: webui.NewHub(200)}
+	redactor := NewRedactor(nil)
 	p.build = func(s obj) (obj, error) {
-		return BuildUIState(s, UIInput{Mode: mode, Source: source, Redact: *redact})
+		return BuildUIState(s, UIInput{Mode: mode, Source: source, Redact: *redact, Redactor: redactor})
 	}
 	if err := p.refresh(); err != nil && *snap != "" {
 		return 0, err
@@ -204,8 +205,9 @@ func (b *healthBoard) Snapshot() obj {
 
 // watchUIState builds the dashboard state for "setura watch --ui".
 func watchUIState(b *healthBoard, redact bool) func() any {
+	redactor := NewRedactor(nil)
 	return func() any {
-		st, err := BuildUIState(nil, UIInput{Mode: "watch", Source: "probes", Health: b.Snapshot(), Redact: redact})
+		st, err := BuildUIState(nil, UIInput{Mode: "watch", Source: "probes", Health: b.Snapshot(), Redact: redact, Redactor: redactor})
 		if err != nil {
 			return nil
 		}

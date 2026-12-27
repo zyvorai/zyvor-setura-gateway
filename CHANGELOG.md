@@ -9,6 +9,16 @@
 ### Fixed
 
 - **WebSocket and other upgrades returned 502 on rules with `timeouts.backendRequest` or `retry.perTryTimeout`** (`101 switching protocols response with non-writable body`). The upgrade now goes through, and neither timeout cuts the upgraded stream. `timeouts.request` behaves as before.
+- **The dashboard drawer's observed split mixed rules and routes together.** It used the counters of the whole backend, so a backend shared by several rules showed their total in each. Rules now have their own counts (`ruleBackends` in `/stats`).
+- `setura doctor gateway` says `Nothing was checked` and exits 1 when every check was skipped, instead of `Gateway looks healthy` and exit 0.
+- SIGHUP killed `gateway run` and `gateway up` unless the access log was a file. It is now ignored when there is no file to reopen.
+- `setura ui --redact` and `watch --ui --redact`: placeholders keep their numbers from one refresh to the next.
+- SET015 now reports a `setura.zyvor.dev/shadow-diff` key placed on the RequestMirror filter instead of inside `requestMirror`, where it was silently ignored. It is an error, so `gateway run` refuses such a configuration without `--force`.
+- `setura why --rate-key` rejects unknown values even without `--rate-limit`.
+- `setura licence show --format json` prints JSON when no key is configured.
+- TCP and UDP listeners are logged as `tcp://` and `udp://`, not `http://`.
+- `setura history` without a file prints its example once; the dashboard formats all counts the same way; SET020-022, SET030, SET031 and SET060-065 have a title, explanation and fix, and a finding's message is no longer shown twice.
+- The demo file no longer sets a 5s backend `timeout`, which closed WebSocket connections; the docs now say that `timeout` covers upgraded connections, and that an ACME listener still needs a `tls` block.
 - **The dashboard reported working routes with API key or basic auth as not served.** `gateway run --ui` linted its redacted copy of the configuration, so every `<redacted>` hash raised SET018 ("route needs attention") while the route worked and `setura lint` was clean. It now lints the real configuration; hashes are still never part of anything the dashboard serves.
 - **The compose demo stack did not start.** `compose.yaml` binds the admin endpoint to `0.0.0.0` inside the container without a token, which the gateway refuses, so `scripts/deploy-remote.sh --container` ended with "gateway did not become ready". The script now generates an admin token next to the dashboard token (also into an existing `.env`), and its failure message shows the container log.
 - **The `.rpm` packages could not be installed.** `rpm -i` refused them on Fedora and Rocky Linux 9 with `invalid signature tag Archivesize (1046)` (releases 0.9.0 and 0.9.1 included): the main header repeated the payload size that rpm takes from the signature header, and carried no payload digest, which rpm 6 requires. CI now installs the built package with real `rpm`.
