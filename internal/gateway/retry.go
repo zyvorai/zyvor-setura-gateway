@@ -488,7 +488,11 @@ func (t *resTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		// retry decision
 		final := func() (*http.Response, error) {
-			if resp != nil && ((t.retry != nil && t.retry.PerTry > 0) || t.rule.BackendTimeout > 0) {
+			// A 101 body is the upgraded connection: the proxy needs it writable,
+			// and net/http has already detached it from the attempt's context, so
+			// that context is released now and no timeout applies to the stream.
+			if resp != nil && resp.StatusCode != http.StatusSwitchingProtocols &&
+				((t.retry != nil && t.retry.PerTry > 0) || t.rule.BackendTimeout > 0) {
 				resp.Body = &tryBody{ReadCloser: resp.Body, cancel: cancelTry}
 			} else {
 				cancelTry()

@@ -3,6 +3,7 @@ package gateway
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -455,6 +456,73 @@ func TestUpgradePassesThrough(t *testing.T) {
 	got, _ := br.ReadString('\n')
 	if got != "ping\n" {
 		t.Fatalf("echo %q", got)
+	}
+}
+
+// A rule with a per-attempt timeout must still switch protocols, and that
+// timeout must not cut the upgraded stream once it has been established.
+func TestUpgradeOutlivesPerAttemptTimeouts(t *testing.T) {
+	const limit = 250 * time.Millisecond
+	for name, set := range map[string]m{
+		"backendRequest": {"timeouts": m{"backendRequest": limit.String()}},
+		"perTryTimeout":  {"retry": m{"perTryTimeout": limit.String()}},
+		"both":           {"timeouts": m{"backendRequest": limit.String()}, "retry": m{"perTryTimeout": limit.String()}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			closed := make(chan struct{})
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				conn, rw, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					return
+				}
+				defer close(closed)
+				defer conn.Close()
+				rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n")
+				rw.Flush()
+				for {
+					line, err := rw.ReadString('\n')
+					if err != nil {
+						return
+					}
+					rw.WriteString(line)
+					rw.Flush()
+				}
+			}))
+			t.Cleanup(up.Close)
+			rl := rule("/", ref("ws", 1))
+			for k, v := range set {
+				rl[k] = v
+			}
+			s := startServer(t, snap(httpGateway(""), map[string]m{"r": route("", rl)}, map[string]any{"ws": up.Listener.Addr().String()}), nil)
+			conn, err := dialRaw(s.Addr(8080))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			conn.SetDeadline(time.Now().Add(5 * time.Second))
+			fmt.Fprint(conn, "GET /ws HTTP/1.1\r\nHost: x.test\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n")
+			br := bufioReader(conn)
+			resp, err := http.ReadResponse(br, nil)
+			if err != nil || resp.StatusCode != http.StatusSwitchingProtocols {
+				t.Fatalf("upgrade: %v %v", resp, err)
+			}
+			echo := func(msg string) {
+				t.Helper()
+				fmt.Fprint(conn, msg)
+				if got, err := br.ReadString('\n'); got != msg {
+					t.Fatalf("echo %q (%v), want %q", got, err, msg)
+				}
+			}
+			echo("before\n")
+			time.Sleep(2 * limit)
+			echo("after\n")
+			conn.Close()
+			select {
+			case <-closed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("backend connection stayed open after the client left")
+			}
+		})
 	}
 }
 
