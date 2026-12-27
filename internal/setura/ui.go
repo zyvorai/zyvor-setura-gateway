@@ -204,8 +204,7 @@ func (b *healthBoard) Snapshot() obj {
 }
 
 // watchUIState builds the dashboard state for "setura watch --ui".
-func watchUIState(b *healthBoard, redact bool) func() any {
-	redactor := NewRedactor(nil)
+func watchUIState(b *healthBoard, redact bool, redactor *Redactor) func() any {
 	return func() any {
 		st, err := BuildUIState(nil, UIInput{Mode: "watch", Source: "probes", Health: b.Snapshot(), Redact: redact, Redactor: redactor})
 		if err != nil {

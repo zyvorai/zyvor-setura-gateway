@@ -14,9 +14,10 @@ import (
 // UIInput is what the dashboard builder receives from a running Server.
 type UIInput struct {
 	Snapshot []byte // route specs in setura.route-specs/v1 form, secrets excluded
-	// LintSnapshot is Snapshot with the auth secrets left in: redacted hashes
-	// do not parse, so lint needs the real ones. It is only for linting and
-	// must never be served, stored or printed.
+	// LintSnapshot is the source as it was loaded. It keeps what compiling drops
+	// (unknown keys, unusable annotations) and the auth secrets: redacted hashes
+	// do not parse, so lint needs the real ones. It is only for linting and must
+	// never be served, stored or printed.
 	LintSnapshot []byte
 	Stats        any // Stats.Snapshot()
 	Reload       any // generation and last reload result
@@ -124,6 +125,16 @@ func lintSnapshot(c *Config) []byte {
 	return specSnapshot(&cc)
 }
 
+// lintSource is the latest load of the configuration t serves. A reload can
+// read a source that was edited without changing what is served; lint follows
+// the source.
+func (s *Server) lintSource(t *Table) *Config {
+	if c := s.loaded.Load(); c != nil {
+		return c
+	}
+	return t.Cfg
+}
+
 // UIState returns the current dashboard state, or nil before the first
 // configuration is applied.
 func (s *Server) UIState() any {
@@ -131,7 +142,7 @@ func (s *Server) UIState() any {
 	if t == nil || UIStateBuilder == nil {
 		return nil
 	}
-	in := UIInput{Snapshot: specSnapshot(t.Cfg), LintSnapshot: lintSnapshot(t.Cfg), Stats: s.stats.Snapshot()}
+	in := UIInput{Snapshot: specSnapshot(t.Cfg), LintSnapshot: lintInput(s.lintSource(t)), Stats: s.stats.Snapshot()}
 	if s.conns != nil {
 		in.Connections = map[string]any{"enabled": true, "capacity": s.conns.cap}
 	}

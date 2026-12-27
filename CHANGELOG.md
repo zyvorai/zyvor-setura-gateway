@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- **`gateway run --ui` could show "All routes healthy" for a configuration `setura lint` rejects** (a misspelt or unusable `setura.zyvor.dev/` annotation, a `shadow-diff` key on the filter, with `--force`). The dashboard now lints the configuration as it was loaded, a config file or the cluster objects, instead of a re-encoding of what compiled. A lint error that belongs to no route (on a Gateway, say) also turns the status line to "Configuration has lint errors", and URL credentials are removed from finding messages.
+- `setura watch --ui --ui-redact` left single-label hostnames such as `localhost` readable, and its live feed was not redacted at all.
 - **WebSocket and other upgrades returned 502 on rules with `timeouts.backendRequest` or `retry.perTryTimeout`** (`101 switching protocols response with non-writable body`). The upgrade now goes through, and neither timeout cuts the upgraded stream. `timeouts.request` behaves as before.
 - **The dashboard drawer's observed split mixed rules and routes together.** It used the counters of the whole backend, so a backend shared by several rules showed their total in each. Rules now have their own counts (`ruleBackends` in `/stats`).
 - `setura doctor gateway` says `Nothing was checked` and exits 1 when every check was skipped, instead of `Gateway looks healthy` and exit 0.

@@ -473,6 +473,8 @@ func (k *KubeSource) Load(ctx context.Context) (*Loaded, error) {
 		}
 	}
 
+	cfg.lintSpecs = kubeLintSpecs(cfg, gwRaw, rtRaw, extra)
+
 	k.mu.Lock()
 	k.classes, k.gwRaw, k.rtRaw, k.extra = ours, gwRaw, rtRaw, extra
 	k.stale, k.addrs, k.svcRaw, k.gwPorts = stale, addrs, svcRaw, gwPorts

@@ -468,6 +468,11 @@ type Config struct {
 	// the resolver of external backends; the server sets both before building.
 	lbDefault *CLB
 	dns       *dnsCache
+
+	// lintFile (a config file) or lintSpecs (a cluster) is the source as it was
+	// written, for the dashboard's lint only (lintdoc.go).
+	lintFile  []byte
+	lintSpecs map[string]json.RawMessage
 }
 
 type fileConfig struct {
@@ -632,6 +637,7 @@ func ParseConfig(raw []byte, dir string) (*Config, error) {
 		cfg.Namespaces[k] = v.Labels
 	}
 	cfg.GrantsCaptured = cfg.GrantsCaptured || fc.ReferenceGrants != nil
+	cfg.lintFile = fileLintDoc(raw, ns)
 	if fc.Resilience != nil {
 		if err := fc.Resilience.validate(); err != nil {
 			return nil, fmt.Errorf("resilience: %w", err)
