@@ -4,6 +4,8 @@ Plans, not promises. Dates are intentionally absent.
 
 ## Released
 
+- **0.10.0.** Fix for in-place credential rotation in a cluster, live traffic on the dashboard,
+  Gateway address binding, connect retries and graceful shutdown, more probe assertions.
 - **0.9.1.** `split`, `cors`, method and header probes, more lint rules, and fixes from the
   first end-to-end test of 0.9.0.
 - **0.9.0.** Direct responses and per-route limits, client-certificate authorisation, install options and cluster status, an AI gateway, API metering and plans, shadow-API discovery with contract enforcement, game-day chaos and pull-request traffic checks, load balancing algorithms and external backends, OIDC login and authorization rules, Redis-backed shared rate limits, compression, connection limits, gRPC-web, and Envoy Gateway policy compatibility.
