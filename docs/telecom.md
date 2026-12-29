@@ -108,7 +108,7 @@ spec:
   - {name: sig-udp, protocol: UDP, port: 3868}
   - {name: ctl-tcp, protocol: TCP, port: 5060}
 ---
-apiVersion: gateway.networking.k8s.io/v1alpha2
+apiVersion: gateway.networking.k8s.io/v1
 kind: UDPRoute
 metadata: {name: sig-udp, namespace: core}
 spec:
@@ -118,7 +118,7 @@ spec:
     - {name: sigsvc, port: 3868, weight: 3}
     - {name: sigsvc-canary, port: 3868, weight: 1}
 ---
-apiVersion: gateway.networking.k8s.io/v1alpha2
+apiVersion: gateway.networking.k8s.io/v1
 kind: TCPRoute
 metadata: {name: ctl-tcp, namespace: core}
 spec:

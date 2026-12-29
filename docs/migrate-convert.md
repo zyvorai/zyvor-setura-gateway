@@ -60,6 +60,9 @@ Like ingress2gateway: the Gateway is named after the Ingress class (`nginx` with
 
 Everything else in the [annotation table](migrate.md#annotations) is a TODO with a reason: `proxy-body-size` (no per-route limit in Gateway API or the gateway), `limit-rps`/`-rpm`/`-connections` (the gateway's rate limit is global: `--rate-limit`), `proxy-connect-timeout`, snippets, ModSecurity, client certificate annotations, unknown annotations. A `backend.resource` backend and a named port that no Service resolves are TODOs too.
 
+The `ExternalAuth` filter and the `sessionPersistence` field in the converted routes exist only in
+the experimental channel of the Gateway API CRDs; a cluster with the standard channel rejects them.
+
 ## envoy-gateway
 
 The routes and Gateways are copied; each policy is applied to the rules it targets (a `targetRef` to a Gateway means every route attached to it, a `sectionName` that names a rule narrows it).

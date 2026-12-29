@@ -38,6 +38,10 @@ A route or policy that the gateway refuses never stops the rest from serving: it
 
 ## ExternalAuth filter
 
+In a cluster this filter needs the experimental channel of the Gateway API CRDs (`gateway
+install --crds --gateway-api-channel experimental`); the v1.7.0 standard channel has no
+`externalAuth` field. A snapshot file needs nothing extra.
+
 ```json
 {"type": "ExternalAuth", "externalAuth": {
   "protocol": "HTTP", "backendRef": {"name": "authz", "port": 80},
@@ -105,7 +109,8 @@ A route or policy that the gateway refuses never stops the rest from serving: it
   goes to that endpoint, but never to one that is ejected, unhealthy or gone: it is moved to a
   healthy one and given a new token. With `idleTimeout` every response refreshes the token.
   The signing key is per process unless `SETURA_GATEWAY_SESSION_KEY` is set (in a cluster:
-  `gateway install --session-key-secret`, see [restarts](restarts.md#session-keys)).
+  `gateway install --session-key-secret`, see [restarts](restarts.md#session-keys)). In a cluster
+  the `sessionPersistence` rule field exists only in the experimental channel of the CRDs.
 * **Rule `name`** is accepted on HTTPRoute and GRPCRoute rules and shown by `setura why`.
 * **DestinationPortMatching.** The listener port a request arrived on selects the route (a
   `parentRef` with `port` pins a route to one), not the port in the `Host` header.

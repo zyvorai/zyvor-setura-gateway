@@ -60,10 +60,12 @@ every command.
   and headers, including what the gateway adds: `traceparent` (a new span id
   under the client's trace id, or a generated trace shown as `<generated-trace-id>`),
   `X-Request-Id` (the client's, or `<generated>`), and `X-Forwarded-For`,
-  `-Host` and `-Proto`. The gateway has no trusted-proxy setting: whatever the
+  `-Host` and `-Proto`. The trace shows the default behaviour: whatever the
   client sent in `X-Forwarded-For`, `X-Forwarded-*` and `Forwarded` is
-  discarded and `X-Forwarded-For` is exactly the connection's address, so the
-  trace shows it replaced and never appended to. Hop-by-hop headers
+  discarded and `X-Forwarded-For` is exactly the connection's address. It does
+  not model the gateway's `--trusted-proxies`: a gateway started with it keeps a
+  trusted peer's `X-Forwarded-For` chain and appends the peer
+  ([observability](observability.md#trusted-proxies)). Hop-by-hop headers
   (`Connection`, `Upgrade`, ...) are dropped as the proxy drops them.
 - **Policy of the winning rule.** The retry policy (status codes, attempts,
   backoff, the budget and body limit that cap it, and whether this method may
@@ -86,7 +88,7 @@ curl 'http://127.0.0.1:19000/why?method=GET&url=http%3A%2F%2Forders.test%3A8080%
 
 Parameters: `method`, `url`, `header` (repeatable, `Name: value`), `grpc`,
 `sni`, `client` (the client address). It returns the JSON trace and counts as no request in `/stats`. Like the
-rest of the admin endpoint it is unauthenticated; keep it on loopback.
+rest of the admin endpoint it is unauthenticated unless the gateway has `--admin-token`; keep it on loopback.
 
 ## One implementation
 

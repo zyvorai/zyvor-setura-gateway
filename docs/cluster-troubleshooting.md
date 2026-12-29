@@ -40,6 +40,11 @@ provide, with the exact `kubectl apply --server-side -f ...` to fix it. See
                                       routes with "unknown field"; it needs Gateway API v1.7.0 or newer
       → kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
 
+The suggested command does not fix this one: the v1.7.0 standard CRDs have no
+`externalAuth` field either. Install the experimental channel instead:
+
+    kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/experimental-install.yaml
+
 ## Two Gateways on the same port and hostname
 
 Gateways in different namespaces that declare the same port, protocol and hostname cannot

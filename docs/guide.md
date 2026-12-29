@@ -22,7 +22,7 @@ The `setura` binary is static and needs no runtime libraries. What you need depe
 | --- | --- |
 | Release archive with `install.sh` | `curl` (or `wget` together with `--version`), `tar`, `gzip`, `awk`, `sha256sum` or `shasum`, CA certificates. `cosign` is optional (signature check) |
 | `.deb` / `.rpm` package ([docs/install.md](install.md)) | Nothing beyond the package manager. The `.rpm` files of releases 0.9.0 and 0.9.1 are refused by `rpm` and `dnf`; use `install.sh` or the archive for those |
-| `go install`, or building from source | Go 1.27 or later; for a checkout also `git` and `make` |
+| `go install`, or building from source | Go 1.27.5 or later (`go.mod`); for a checkout also `git` and `make` |
 | Container image | Docker or a compatible runtime |
 | Built-in gateway demo below, `explain`, `bench`, `lint` on a saved snapshot | The binary (`curl` to fetch the demo config) |
 | Commands that read a cluster (`snapshot`, `inspect`, `publish`, `gate`, `doctor`, `map -n`, ...) | `kubectl` and a kubeconfig |
@@ -67,13 +67,13 @@ sudo dnf install -y moby-engine                           # optional, Fedora; on
 sudo dnf install -y lsof jq nmap-ncat xxd                 # optional: doctor and `make e2e`; on RHEL 9 use vim-common instead of xxd
 ```
 
-**Go on Linux.** Distribution packages can be older than 1.27 (Ubuntu 24.04 ships 1.22). Fedora and Rocky Linux 9 offered 1.27 at the time of writing (`sudo dnf install -y golang`, then check `go version`). Otherwise use the official archive, and compare its SHA-256 with the one on [go.dev/dl](https://go.dev/dl/):
+**Go on Linux.** Distribution packages can be older than 1.27.5 (Ubuntu 24.04 ships 1.22). Fedora and Rocky Linux 9 offered 1.27 at the time of writing (`sudo dnf install -y golang`, then check that `go version` says 1.27.5 or later). Otherwise use the official archive, and compare its SHA-256 with the one on [go.dev/dl](https://go.dev/dl/):
 
 ```sh
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-curl -fsSLO "https://go.dev/dl/go1.27.4.linux-${ARCH}.tar.gz"
-sha256sum "go1.27.4.linux-${ARCH}.tar.gz"
-sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "go1.27.4.linux-${ARCH}.tar.gz"
+curl -fsSLO "https://go.dev/dl/go1.27.5.linux-${ARCH}.tar.gz"
+sha256sum "go1.27.5.linux-${ARCH}.tar.gz"
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "go1.27.5.linux-${ARCH}.tar.gz"
 export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"   # `go install` puts setura in ~/go/bin
 ```
 
