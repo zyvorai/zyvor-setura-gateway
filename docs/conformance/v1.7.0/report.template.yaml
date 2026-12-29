@@ -1,11 +1,11 @@
-# TEMPLATE ONLY. This is the shape of the file the suite writes to report.yaml in this
-# directory. It contains no results. Do not copy values from here into a claim.
+# TEMPLATE ONLY. This is the shape of the file the suite writes to
+# docs/conformance/v1.7.1/report.yaml. It contains no results. Do not copy values from here into a claim.
 # Field names follow sigs.k8s.io/gateway-api conformance/apis/v1 (ConformanceReport).
 kind: ConformanceReport
 apiVersion: gateway.networking.k8s.io/v1
 date: "<RFC3339 time of the run>"
 mode: default
-gatewayAPIVersion: v1.7.0
+gatewayAPIVersion: v1.7.1
 gatewayAPIChannel: standard
 implementation:
   organization: Zyvor AI Labs

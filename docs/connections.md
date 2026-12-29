@@ -1,7 +1,7 @@
 # Connections: who connected, over what, and where it went
 
-The built-in gateway records, for every request and every TLS passthrough
-connection, the client, the listener it reached, the protocol, the TLS
+The built-in gateway records, for every request, TLS passthrough connection,
+TCP connection and UDP session, the client, the listener it reached, the protocol, the TLS
 parameters, the route it matched and the exact upstream endpoint it chose. You
 see the same detail in four places:
 
@@ -33,7 +33,7 @@ text format uses the same names as `key="value"` pairs.
 |-------|---------|
 | `client_ip`, `client_port` | The TCP peer, split from `remote`. When the peer is one of `--trusted-proxies`, `client_ip` is the real client from `X-Forwarded-For` and `client_port` is omitted (see [observability](observability.md)). |
 | `listener`, `listener_port` | The listener that matched and the local port the client connected to. |
-| `protocol` | `HTTP/1.1`, `HTTP/2` (over TLS), `h2c`, `WebSocket`, `gRPC` or `TLS-passthrough`. |
+| `protocol` | `HTTP/1.1`, `HTTP/2` (over TLS), `h2c`, `WebSocket`, `gRPC`, `TLS-passthrough`, `TCP` or `UDP`. |
 | `http_version` | The protocol version the client spoke (`HTTP/1.1`, `HTTP/2.0`). |
 | `tls_version`, `tls_cipher`, `tls_sni`, `tls_alpn` | What the client negotiated with a terminating listener. For passthrough only `tls_sni` is known. |
 | `tls_client_cert_subject` | Subject of a client certificate, when one was presented. |

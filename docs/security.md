@@ -131,8 +131,8 @@ warns about them. Without `forward: true` the key header, query parameter or
 
 Removed from every inbound request, then set only from what the gateway verified:
 
-* `X-Setura-Auth-*`: `Method` (`jwt`, `apikey`, `basic`) and `Subject` (JWT `sub`, key name,
-  user name) when a credential was accepted.
+* `X-Setura-Auth-*`: `Method` (`jwt`, `apikey`, `basic`, `oidc`) and `Subject` (JWT or OIDC `sub`, key
+  name, user name) when a credential was accepted.
 * `X-Setura-Client-*`: `Verified`, `Subject`, `SAN`, `Serial`, `Fingerprint` (SHA-256, hex) for
   a client certificate. `SAN` lists `DNS:`, `URI:`, `IP:` and `email:` entries. For a
   certificate that did not verify (fallback mode) only `Verified: false` is set. Nothing is set

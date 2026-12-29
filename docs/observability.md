@@ -250,9 +250,9 @@ handshake failures, session persistence hits, connection counts and the certific
   format (counter families without `_total`, a trailing `# EOF`) and `trace_id` exemplars on the
   bucket lines of `setura_gateway_request_duration_seconds` and the backend histogram, so Grafana
   can jump from a slow bucket to the trace. Other scrapers get the classic text format unchanged.
-* **Dashboard.** [grafana/setura-gateway.json](../grafana/setura-gateway.json) has eleven panels:
+* **Dashboard.** [grafana/setura-gateway.json](../grafana/setura-gateway.json) has twelve panels:
   four headline numbers (requests, server errors, p95, certificate expiry), traffic, latency,
-  backend errors, circuit state, resilience, protection and telemetry drops. It uses a
+  backend errors, circuit state, resilience, protection, shadow mismatches and telemetry drops. It uses a
   `${datasource}` variable and a `$route` filter, theme colours only (light and dark), and
   thresholds that match the alerts. Import it in Grafana, or enable the ConfigMap for the Grafana
   sidecar (below).

@@ -245,9 +245,10 @@ without touching what the client sees: see [shadow.md](shadow.md), the
 ## Honest limits
 
 * This is a compact data plane, not a replacement for Envoy at scale. It has had unit,
-  race-detector and in-process integration tests, not load or soak testing, and it has
-  not been run through the upstream Gateway API conformance suite yet (a harness exists
-  under `conformance/`; see `docs/conformance`). `conformance_test.go` is a self-check
+  race-detector and in-process integration tests, and load and 10 minute soak runs on a shared
+  Mac only ([performance](performance.md)). It has not passed the upstream Gateway API
+  conformance suite: a harness exists under `conformance/`, and its run currently fails during
+  setup (see [conformance](conformance/v1.7.0/README.md)). `conformance_test.go` is a self-check
   named after the suite's tests.
 * Clients: HTTP/1.1, HTTP/2 over TLS, h2c, WebSocket and other Upgrade requests, TLS
   passthrough by SNI, and plain TCP and UDP. No HTTP/3 (see [http3](http3.md); `--alt-svc`

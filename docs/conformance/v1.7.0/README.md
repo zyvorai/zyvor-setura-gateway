@@ -1,9 +1,15 @@
-# Gateway API v1.7.0 conformance run
+# Gateway API v1.7.1 conformance run
 
-This directory holds the output of the upstream Gateway API conformance suite
-(`sigs.k8s.io/gateway-api` v1.7.0, standard channel) run against `setura gateway run
---kubernetes`. No results have been committed yet. `report.template.yaml` shows only the
-shape of a report; it is not a result.
+This page describes the upstream Gateway API conformance suite
+(`sigs.k8s.io/gateway-api` v1.7.1, standard channel) run against `setura gateway run
+--kubernetes`. The script writes its output to `docs/conformance/v1.7.1/`; this page and
+`report.template.yaml` keep their older `v1.7.0` path. `setura gateway install` itself still
+defaults to v1.7.0 CRDs; the script applies the v1.7.1 CRDs directly.
+
+**Current state: the suite does not get past setup.** It creates several base Gateways on
+port 80, which the one shared data plane reports as `HostnameConflict`, so they never become
+`Programmed` ([roadmap](../../../ROADMAP.md)). No results exist, and Setura makes no
+conformance claim. `report.template.yaml` shows only the shape of a report; it is not a result.
 
 ## Run it
 
@@ -14,11 +20,11 @@ scripts/run-conformance.sh --context CTX [--k3s-container NAME] [--loadbalancer]
 
 Use a disposable cluster only: the script installs CRDs, a GatewayClass `setura` and a
 Deployment into the context you name. The `Gateway API conformance` workflow does this on
-K3s (manual dispatch plus weekly) and uploads this directory as an artifact.
+K3s (manual dispatch plus weekly) and uploads `docs/conformance/` as an artifact.
 
 The suite lives in its own module, `conformance/`, so the main module stays standard-library
 only. The pinned version in `conformance/go.mod` and `GATEWAY_API_VERSION` in the script
-must match; to move to another release, change both and use a new directory here.
+must match; the output directory is named after `GATEWAY_API_VERSION`.
 
 ## Run it by hand, step by step
 
@@ -60,15 +66,15 @@ GatewayClass `setura` and the controller into whatever context you name.
 
 Before relying on a result, check that the lists in `conformance/conformance_test.go` still
 compile against the pinned module (`cd conformance && go vet ./...`) and that every name in
-`skipTests` is an upstream `ShortName` of the pinned release (the script's version check and
-this directory name already tie the run to v1.7.0). The weekly workflow runs the same script
-and uploads this directory as the `conformance-report` artifact.
+`skipTests` is an upstream `ShortName` of the pinned release (the script's version check
+already ties the run to v1.7.1). The weekly workflow runs the same script and uploads
+`docs/conformance/` as the `conformance-report` artifact.
 
 ## What to attach to a report
 
 Attach, unedited:
 
-* `docs/conformance/v1.7.0/report.yaml` and `run.log` from your run (the workflow artifact
+* `docs/conformance/v1.7.1/report.yaml` and `run.log` from your run (the workflow artifact
   `conformance-report` has both).
 * The output of `scripts/run-conformance.sh --dry-run` from the same checkout, and
   `git describe --tags --always --dirty` (the report records it as the implementation version).
@@ -99,8 +105,7 @@ result.
   tests skipped by name; the reasons are in the comments next to `skipTests` in that file.
 * Profiles run: `GATEWAY-HTTP`, `GATEWAY-GRPC`, `GATEWAY-TLS` (passthrough only; the
   Terminate and Mixed TLSRoute modes are not claimed), `GATEWAY-TCP` and `GATEWAY-UDP`. The mesh
-  profiles are not supported. Only the HTTP profile has ever been run against an earlier
-  build; expect gaps in the others (`GRPCRouteRequestHeaderModifier` is not claimed).
+  profiles are not supported. No profile has completed a run; expect gaps (`GRPCRouteRequestHeaderModifier` is not claimed).
 * A failed core test is a bug or a gap to fix, not something to hide by adding it to the
   skip list. Do not edit `report.yaml` by hand.
 
@@ -128,9 +133,9 @@ real run decides which of them pass. The harness was only checked with `go vet` 
 
 ## What is still unknown
 
-* No upstream result has been produced; the first real run decides which of the claimed
+* No upstream result has been produced; the first run that gets past setup decides which of the claimed
   features pass. Tests that fail go in the report, not into the skip list.
 * `GatewayAddressEmpty` (the gateway cannot assign an address on request),
   `GatewayHTTPListenerIsolation`, `GatewayInfrastructure`, H2C and WebSocket backend protocols
-  are not implemented and stay skipped or unclaimed. v1.7.0 has no feature name for
-  ExternalAuth, so the suite cannot exercise it.
+  are not implemented and stay skipped or unclaimed. `conformance_test.go` claims no
+  ExternalAuth feature, so the suite does not exercise it.

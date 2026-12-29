@@ -70,9 +70,11 @@ project, so Setura does not embed them. Instead:
 * `--crds` adds the exact command to the header of the output:
   `kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml`
 * `--gateway-api-version vX.Y.Z` picks another release (default `v1.7.0`, the release
-  Setura documents and runs conformance against).
-* `--gateway-api-channel experimental` points at the experimental channel, which TCPRoute
-  and UDPRoute need.
+  these docs use; the [conformance harness](conformance/v1.7.0/README.md) runs `v1.7.1`, the
+  version `conformance/go.mod` pins).
+* `--gateway-api-channel experimental` points at the experimental channel, which the HTTPRoute
+  `ExternalAuth` filter and the rule field `sessionPersistence` need (as do TCPRoute and
+  UDPRoute before Gateway API v1.6.0).
 * `setura gateway install --check` (and `setura doctor gateway --kube`) reads the CRDs
   installed in the cluster through `kubectl` and reports what is missing or too old.
   It exits 1 when a CRD is missing or a Setura feature is unavailable. The global
@@ -86,15 +88,15 @@ cluster; the release numbers explain what to upgrade to):
 | Gateway, GatewayClass, HTTPRoute | `gateways`, `gatewayclasses`, `httproutes` | Gateway API v1.1.0 or newer (required) |
 | GRPCRoute, cross-namespace references | `grpcroutes`, `referencegrants` | v1.1.0 or newer |
 | HTTPRoute `CORS` filter | `httproutes` field `cors` | v1.5.0 or newer, standard channel |
-| HTTPRoute `ExternalAuth` filter | `httproutes` field `externalAuth` | v1.7.0 or newer, standard channel |
+| HTTPRoute `ExternalAuth` filter | `httproutes` field `externalAuth` | experimental channel (the v1.7.0 and v1.7.1 standard CRDs do not have the field) |
 | BackendTLSPolicy | `backendtlspolicies` | v1.4.0 or newer |
 | ListenerSet, TLSRoute | `listenersets`, `tlsroutes` | v1.5.0 or newer |
-| TCPRoute, UDPRoute | `tcproutes`, `udproutes` | experimental channel only |
+| TCPRoute, UDPRoute | `tcproutes`, `udproutes` | v1.6.0 or newer in the standard channel; experimental channel before that |
 
-The ExternalAuth row was confirmed on a cluster: standard CRDs v1.6.3 reject the field
-(`unknown field "externalAuth"`) and `install --check` reports it with the upgrade command.
-The other release numbers come from the Gateway API release notes; if they differ on your
-cluster, trust the schema check, and tell us.
+On a cluster, standard CRDs v1.6.3 reject `externalAuth` with `unknown field "externalAuth"`.
+The upgrade command that `install --check` prints for this field (standard channel v1.7.0)
+does not add it, and its hint for a missing TCPRoute or UDPRoute CRD still says experimental
+only. Use the table above; the schema check itself (field or CRD present or not) is exact.
 
 Upgrading CRDs: `kubectl apply --server-side -f URL` replaces the CRD schemas in place and
 keeps existing Gateways and routes. Read the Gateway API release notes first.
