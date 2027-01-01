@@ -125,4 +125,4 @@ Earlier releases keep the licence they shipped with.
 
 No key or Order is needed for the free 60-day evaluation or the 3-node free tier.
 
-Copyright © 2026 Zyvor AI Labs Private Limited · [zyvor.dev](https://zyvor.dev)
+Copyright © 2027 Zyvor AI Labs Private Limited · [zyvor.dev](https://zyvor.dev)
